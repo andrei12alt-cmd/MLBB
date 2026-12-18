@@ -53,7 +53,7 @@ class OnlineHeroSync(
                     val specs = item.firstList("specializations", "specialty", "specialties", "specialization").joinToString(",")
                     val lanes = item.firstList("lanes", "lane", "lane_roles", "recommended_lane", "positions").joinToString(",")
                     val damage = item.firstText("damage_type", "damageType", "damage").ifBlank { "Unknown" }
-                    val portrait = item.firstText("portrait", "image", "image_url", "icon", "cover", "avatar", "hero_image", "portrait_url", "artwork")
+                    val portrait = item.firstText("portrait", "image", "image_url", "icon", "cover", "avatar", "hero_image", "portrait_url", "artwork").ifBlank { "https://mlbbdex.com/visuels/heros/$id/portrait.webp" }
                     add(Hero(
                         id = id,
                         name = name,

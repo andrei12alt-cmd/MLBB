@@ -10,6 +10,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import coil.compose.AsyncImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -55,6 +62,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
     var selecting by remember { mutableStateOf(true) }
     var selectedSlot by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
+    var roleFilter by remember { mutableStateOf("ALL") }
     var side by remember { mutableStateOf("ALLY") }
     var showPicker by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("OFFLINE • LOCAL ANALYSIS") }
@@ -125,25 +133,78 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         }
     }
     if (showPicker) {
-        AlertDialog(onDismissRequest={ showPicker=false }, title={ Text("SELECT $side HERO") },
-            text={
+        val roleOptions = listOf("ALL", "Tank", "Fighter", "Assassin", "Mage", "Marksman", "Support")
+        val filteredHeroes = heroes.filter { hero ->
+            hero.name.contains(query, true) &&
+            (roleFilter == "ALL" || hero.roles.contains(roleFilter, true))
+        }
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            containerColor = Color(0xFF100E09),
+            title = { Text("SELECT $side HERO", color = Color(0xFFD6B15E)) },
+            text = {
                 Column {
-                    OutlinedTextField(value=query, onValueChange={query=it}, label={Text("Search hero")}, singleLine=true)
-                    LazyVerticalGrid(columns=GridCells.Fixed(2), modifier=Modifier.heightIn(max=360.dp)) {
-                        items(heroes.filter { it.name.contains(query,true) }) { hero ->
-                            Text(hero.name, Modifier.fillMaxWidth().clickable {
-                                val allUsed=(ally+enemy).filterNotNull().map { it.id }.toSet()
-                                if (hero.id !in allUsed) {
-                                    undo=ally to enemy
-                                    if (side=="ALLY") ally=ally.toMutableList().also { it[selectedSlot]=hero }
-                                    else enemy=enemy.toMutableList().also { it[selectedSlot]=hero }
-                                }
-                                query=""; showPicker=false
-                            }.padding(12.dp), color=Neon)
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Search hero") },
+                        singleLine = true
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        roleOptions.forEach { role ->
+                            FilterChip(
+                                selected = roleFilter == role,
+                                onClick = { roleFilter = role },
+                                label = { Text(role) }
+                            )
+                        }
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.heightIn(max = 420.dp)
+                    ) {
+                        items(filteredHeroes, key = { it.id }) { hero ->
+                            Card(
+                                modifier = Modifier
+                                    .padding(4.dp)
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val allUsed = (ally + enemy).filterNotNull().map { it.id }.toSet()
+                                        if (hero.id !in allUsed) {
+                                            undo = ally to enemy
+                                            if (side == "ALLY") ally = ally.toMutableList().also { it[selectedSlot] = hero }
+                                            else enemy = enemy.toMutableList().also { it[selectedSlot] = hero }
+                                        }
+                                        query = ""
+                                        roleFilter = "ALL"
+                                        showPicker = false
+                                    },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF211B10))
+                            ) {
+                                AsyncImage(
+                                    model = hero.portraitUrl,
+                                    contentDescription = hero.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(105.dp)
+                                )
+                                Text(
+                                    hero.name,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                                    color = Color(0xFFD6B15E),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
                 }
-            }, confirmButton={ TextButton(onClick={showPicker=false}) { Text("CLOSE") } })
+            },
+            confirmButton = {
+                TextButton(onClick = { showPicker = false }) { Text("CLOSE") }
+            }
+        )
     }
 }
 
