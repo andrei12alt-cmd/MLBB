@@ -1,0 +1,159 @@
+package com.teahack.mlbb
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.teahack.mlbb.models.Hero
+import com.teahack.mlbb.database.AppDatabase
+import com.teahack.mlbb.repository.HeroRepository
+import com.teahack.mlbb.analysis.DraftAnalyzer
+import com.teahack.mlbb.scanner.CaptureService
+import kotlinx.coroutines.launch
+
+private val Black = Color(0xFF050B08)
+private val Neon = Color(0xFF39FF83)
+private val DarkGreen = Color(0xFF10251A)
+private val EnemyRed = Color(0xFFFF5268)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val repository = HeroRepository(AppDatabase.get(this).heroDao())
+        setContent { MaterialTheme(colorScheme = darkColorScheme(background=Black, surface=DarkGreen, primary=Neon, onPrimary=Black, onBackground=Color.White, onSurface=Color.White)) {
+            DraftApp(repository, this)
+        } }
+    }
+}
+
+@Composable
+private fun DraftApp(repository: HeroRepository, context: Context) {
+    val scope = rememberCoroutineScope()
+    var heroes by remember { mutableStateOf(emptyList<Hero>()) }
+    var ally by remember { mutableStateOf(List<Hero?>(5) { null }) }
+    var enemy by remember { mutableStateOf(List<Hero?>(5) { null }) }
+    var selecting by remember { mutableStateOf(true) }
+    var selectedSlot by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var side by remember { mutableStateOf("ALLY") }
+    var showPicker by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("OFFLINE • LOCAL ANALYSIS") }
+    var undo by remember { mutableStateOf<Pair<List<Hero?>,List<Hero?>>?>(null) }
+    LaunchedEffect(Unit) {
+        repository.seedIfEmpty()
+        repository.heroes.collect { heroes = it }
+    }
+    val analysis = remember(ally, enemy, heroes) {
+        DraftAnalyzer.analyze(ally.filterNotNull(), enemy.filterNotNull(), heroes)
+    }
+    val projectionManager = remember { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager }
+    val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val service = Intent(context, CaptureService::class.java).putExtra("resultCode", result.resultCode).putExtra("data", result.data)
+            androidx.core.content.ContextCompat.startForegroundService(context, service)
+            status = "CAPTURE PERMISSION GRANTED • SERVICE ACTIVE"
+        } else status = "SCREEN CAPTURE PERMISSION DENIED"
+    }
+    Column(Modifier.fillMaxSize().background(Black).padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("TEAHACK // MLBB DRAFT ANALYZER", color=Neon, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Black)
+        Text(status, color=Neon, style=MaterialTheme.typography.labelSmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick={ side="ALLY"; showPicker=true }, modifier=Modifier.weight(1f)) { Text("+ YOUR PICK") }
+            Button(onClick={ side="ENEMY"; showPicker=true }, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=EnemyRed)) { Text("+ ENEMY") }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={ undo?.let { ally=it.first; enemy=it.second; undo=null } }, modifier=Modifier.weight(1f)) { Text("UNDO") }
+            OutlinedButton(onClick={ ally=List(5){null}; enemy=List(5){null}; status="DRAFT RESET" }, modifier=Modifier.weight(1f)) { Text("RESET") }
+        }
+        Text("YOUR TEAM  ${ally.count { it!=null }}/5", color=Neon, fontWeight=FontWeight.Bold)
+        TeamSlots(ally, false) { slot -> selectedSlot=slot; side="ALLY"; showPicker=true }
+        Text("ENEMY TEAM  ${enemy.count { it!=null }}/5", color=EnemyRed, fontWeight=FontWeight.Bold)
+        TeamSlots(enemy, true) { slot -> selectedSlot=slot; side="ENEMY"; showPicker=true }
+        Card(colors=CardDefaults.cardColors(containerColor=DarkGreen)) {
+            Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                Text("DRAFT ADVANTAGE • HEURISTIC", color=Neon, fontWeight=FontWeight.Bold)
+                Text("${analysis.advantagePercent}% estimated advantage", style=MaterialTheme.typography.headlineSmall, color=Color.White)
+                Text(analysis.summary, color=Color.LightGray, style=MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("TOP COUNTER PICKS", color=Neon, fontWeight=FontWeight.Bold)
+        analysis.recommendations.forEach { rec ->
+            Row(Modifier.fillMaxWidth().background(DarkGreen, RoundedCornerShape(8.dp)).padding(9.dp), horizontalArrangement=Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("${rec.hero.name} • ${rec.hero.roles}", color=Color.White, fontWeight=FontWeight.Bold)
+                    Text(rec.explanation, color=Color.LightGray, style=MaterialTheme.typography.bodySmall)
+                }
+                Text("${rec.score}", color=Neon, fontWeight=FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = {
+                scope.launch {
+                    status = "CONNECTING TO ONLINE HERO DATABASE…"
+                    runCatching { repository.syncOnline() }
+                        .onSuccess { count -> status = "ONLINE SYNC COMPLETE • $count HEROES CACHED OFFLINE" }
+                        .onFailure { error -> status = "SYNC FAILED • ${error.message ?: "NETWORK ERROR"} • USING LOCAL CACHE" }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("↻ SYNC HERO DATA ONLINE") }
+        Text("Source: MLBBDex / Mobile Legends Wiki • CC BY-SA • cached locally", color=Color.LightGray, style=MaterialTheme.typography.labelSmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick={ captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }, modifier=Modifier.weight(1f)) { Text("START SCAN") }
+            OutlinedButton(onClick={ context.stopService(Intent(context, CaptureService::class.java)); status="SCANNER STOPPED" }, modifier=Modifier.weight(1f)) { Text("STOP SCAN") }
+        }
+    }
+    if (showPicker) {
+        AlertDialog(onDismissRequest={ showPicker=false }, title={ Text("SELECT $side HERO") },
+            text={
+                Column {
+                    OutlinedTextField(value=query, onValueChange={query=it}, label={Text("Search hero")}, singleLine=true)
+                    LazyVerticalGrid(columns=GridCells.Fixed(2), modifier=Modifier.heightIn(max=360.dp)) {
+                        items(heroes.filter { it.name.contains(query,true) }) { hero ->
+                            Text(hero.name, Modifier.fillMaxWidth().clickable {
+                                val allUsed=(ally+enemy).filterNotNull().map { it.id }.toSet()
+                                if (hero.id !in allUsed) {
+                                    undo=ally to enemy
+                                    if (side=="ALLY") ally=ally.toMutableList().also { it[selectedSlot]=hero }
+                                    else enemy=enemy.toMutableList().also { it[selectedSlot]=hero }
+                                }
+                                query=""; showPicker=false
+                            }.padding(12.dp), color=Neon)
+                        }
+                    }
+                }
+            }, confirmButton={ TextButton(onClick={showPicker=false}) { Text("CLOSE") } })
+    }
+}
+
+@Composable
+private fun TeamSlots(team: List<Hero?>, enemy: Boolean, onSlot: (Int)->Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        repeat(5) { index ->
+            Box(Modifier.weight(1f).height(48.dp).background(DarkGreen, RoundedCornerShape(6.dp)).clickable { onSlot(index) }.padding(4.dp), contentAlignment=Alignment.Center) {
+                Text(team.getOrNull(index)?.name ?: "P${index+1}", color=if(enemy) EnemyRed else Neon, style=MaterialTheme.typography.labelSmall, fontWeight=FontWeight.Bold)
+            }
+        }
+    }
+}
