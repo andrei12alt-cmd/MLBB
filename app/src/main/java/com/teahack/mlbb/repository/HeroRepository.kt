@@ -11,7 +11,7 @@ class HeroRepository(
     val heroes: Flow<List<Hero>> = dao.observeAll()
     suspend fun search(query: String) = dao.search(query)
     suspend fun seedIfEmpty() {
-        if (dao.count() == 0) dao.upsertAll(HeroCatalog.heroes)
+        if (dao.count() == 0) syncOnline()
     }
     suspend fun updateCatalog(heroes: List<Hero>) = dao.upsertAll(heroes)
 
