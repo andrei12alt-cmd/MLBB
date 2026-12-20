@@ -40,5 +40,20 @@ class RegionChangeDetectorTest {
         assertTrue(detector.hasMeaningfulChange("gold", RegionPixels(8, 8, IntArray(64) { 0xff000000.toInt() })))
     }
 
+    @Test fun normalizedRegionMapsToPixelCrop() {
+        val region = NormalizedScanRegion("minimap", 0.7f, 0.05f, 0.98f, 0.4f)
+        val bounds = region.toPixelBounds(1000, 500)
+        assertTrue(bounds.left == 700)
+        assertTrue(bounds.top == 25)
+        assertTrue(bounds.right == 980)
+        assertTrue(bounds.bottom == 200)
+    }
+
+    @Test fun fullScreenRegionCoversFrameExactly() {
+        val bounds = NormalizedScanRegion("full", 0f, 0f, 1f, 1f).toPixelBounds(1080, 2400)
+        assertTrue(bounds.left == 0 && bounds.top == 0)
+        assertTrue(bounds.right == 1080 && bounds.bottom == 2400)
+    }
+
     private fun frame(color: Int) = RegionPixels(4, 4, IntArray(16) { color })
 }
