@@ -30,9 +30,15 @@ class CaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var worker: HandlerThread? = null
     private var handler: Handler? = null
-    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val recognizerDelegate = lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val recognizer by recognizerDelegate
+    private val draftLifecycleLock = Any()
+    private var pendingDraftTasks = 0
+    private var draftRecognizerCloseRequested = false
+    private var draftRecognizerClosed = false
+    private var projectionCallback: MediaProjection.Callback? = null
     private val minimapTracker = MinimapEnemyTracker()
-    private val hudProcessor by lazy {
+    private val hudProcessorDelegate = lazy {
         LiveHudOcrProcessor(
             onReadings = { update ->
                 val value = update.accepted
@@ -54,6 +60,7 @@ class CaptureService : Service() {
             }
         )
     }
+    private val hudProcessor by hudProcessorDelegate
     private val processing = AtomicBoolean(false)
     private val detected = mutableSetOf<String>()
     private var heroIds: List<String> = emptyList()
@@ -110,12 +117,14 @@ class CaptureService : Service() {
                 val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 processFrame(image)
             }, handler)
-            projection?.registerCallback(object : MediaProjection.Callback() {
+            val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
                     releaseCapture()
                     stopSelf()
                 }
-            }, handler)
+            }
+            projectionCallback = callback
+            projection?.registerCallback(callback, handler)
             virtualDisplay = projection?.createVirtualDisplay(
                 "MeiHubDraftCapture", width, height, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
@@ -173,6 +182,9 @@ class CaptureService : Service() {
             }
 
             val draftBitmap = requireNotNull(bitmap)
+            if (!beginDraftTask()) {
+                throw IllegalStateException("DRAFT SCANNER IS STOPPING")
+            }
             recognizer.process(InputImage.fromBitmap(draftBitmap, 0))
                 .addOnSuccessListener { result ->
                     result.textBlocks.forEach { block ->
@@ -196,6 +208,7 @@ class CaptureService : Service() {
                 .addOnFailureListener { broadcastStatus("SCAN OCR ERROR • " + (it.message ?: "TRY AGAIN")) }
                 .addOnCompleteListener {
                     if (!draftBitmap.isRecycled) runCatching { draftBitmap.recycle() }
+                    endDraftTask()
                     processing.set(false)
                 }
             asyncOwnsBitmap = true
@@ -210,6 +223,36 @@ class CaptureService : Service() {
         }
     }
 
+    private fun beginDraftTask(): Boolean = synchronized(draftLifecycleLock) {
+        if (draftRecognizerCloseRequested || draftRecognizerClosed) false
+        else {
+            pendingDraftTasks += 1
+            true
+        }
+    }
+
+    private fun endDraftTask() {
+        val shouldClose = synchronized(draftLifecycleLock) {
+            pendingDraftTasks = (pendingDraftTasks - 1).coerceAtLeast(0)
+            if (draftRecognizerCloseRequested && pendingDraftTasks == 0 && !draftRecognizerClosed) {
+                draftRecognizerClosed = true
+                true
+            } else false
+        }
+        if (shouldClose) runCatching { recognizer.close() }
+    }
+
+    private fun closeDraftRecognizer() {
+        val shouldClose = synchronized(draftLifecycleLock) {
+            draftRecognizerCloseRequested = true
+            if (pendingDraftTasks == 0 && !draftRecognizerClosed && recognizerDelegate.isInitialized()) {
+                draftRecognizerClosed = true
+                true
+            } else false
+        }
+        if (shouldClose) runCatching { recognizer.close() }
+    }
+
     private fun broadcastStatus(message: String) {
         sendBroadcast(Intent(ACTION_SCAN_STATUS).setPackage(packageName).putExtra("status", message))
     }
@@ -222,13 +265,17 @@ class CaptureService : Service() {
         imageReader = null
         val activeProjection = projection
         projection = null
+        projectionCallback?.let { callback ->
+            runCatching { activeProjection?.unregisterCallback(callback) }
+        }
+        projectionCallback = null
         runCatching { activeProjection?.stop() }
     }
 
     override fun onDestroy() {
         releaseCapture()
-        if (scanMode == "DRAFT") recognizer.close()
-        if (scanMode == "HUD") hudProcessor.close()
+        closeDraftRecognizer()
+        if (hudProcessorDelegate.isInitialized()) hudProcessor.close()
         worker?.quitSafely()
         worker = null
         handler = null
