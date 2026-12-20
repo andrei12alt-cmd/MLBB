@@ -1,4 +1,4 @@
-package com.teahack.mlbb
+package com.projectmei.meihub
 
 import android.app.Service
 import android.content.Intent
@@ -143,8 +143,8 @@ class FloatingWindowService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_UPDATE = "com.teahack.mlbb.FLOATING_UPDATE"
-        const val ACTION_STOP = "com.teahack.mlbb.FLOATING_STOP"
+        const val ACTION_UPDATE = "com.projectmei.meihub.FLOATING_UPDATE"
+        const val ACTION_STOP = "com.projectmei.meihub.FLOATING_STOP"
         const val EXTRA_TITLE = "floating_title"
         const val EXTRA_BODY = "floating_body"
     }
