@@ -75,6 +75,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
     var side by remember { mutableStateOf("ALLY") }
     var showPicker by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("OFFLINE • LOCAL ANALYSIS") }
+    var requestedScanMode by remember { mutableStateOf("DRAFT") }
     var floatingEnabled by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<Pair<List<Hero?>,List<Hero?>>?>(null) }
     LaunchedEffect(Unit) {
@@ -137,8 +138,11 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             val service = Intent(context, CaptureService::class.java)
                 .putExtra("resultCode", result.resultCode)
                 .putExtra("data", result.data)
-                .putStringArrayListExtra("hero_ids", ArrayList(heroes.map { it.id }))
-                .putStringArrayListExtra("hero_names", ArrayList(heroes.map { it.name }))
+                .putExtra("scan_mode", requestedScanMode)
+            if (requestedScanMode == "DRAFT") {
+                service.putStringArrayListExtra("hero_ids", ArrayList(heroes.map { it.id }))
+                service.putStringArrayListExtra("hero_names", ArrayList(heroes.map { it.name }))
+            }
             ContextCompat.startForegroundService(context, service)
             status = "CAPTURE PERMISSION GRANTED • STARTING SCANNER"
         } else status = "SCREEN CAPTURE PERMISSION DENIED"
@@ -203,8 +207,14 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         ) { Text("↻ SYNC HERO DATA ONLINE") }
         Text("Source: MLBBDex / Mobile Legends Wiki • CC BY-SA • cached locally", color=Color.LightGray, style=MaterialTheme.typography.labelSmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={ captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }, modifier=Modifier.weight(1f)) { Text("START SCAN") }
+            Button(onClick={ requestedScanMode = "DRAFT"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }, modifier=Modifier.weight(1f)) { Text("DRAFT SCAN") }
             OutlinedButton(onClick={ context.stopService(Intent(context, CaptureService::class.java)); status="SCANNER STOPPED" }, modifier=Modifier.weight(1f)) { Text("STOP SCAN") }
+        }
+        Button(
+            onClick = { requestedScanMode = "HUD"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Black)
+        ) { Text("START LIVE HUD SCANNER") }
         }
         Button(
             onClick = {
