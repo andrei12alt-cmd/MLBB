@@ -215,7 +215,6 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Black)
         ) { Text("START LIVE HUD SCANNER") }
-        }
         Button(
             onClick = {
                 if (floatingEnabled) {
