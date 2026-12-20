@@ -115,6 +115,10 @@ class CaptureService : Service() {
         else intent?.getParcelableExtra("data")
 
     private fun processFrame(image: Image) {
+        if (heroNames.isEmpty() && !hudProcessor.shouldProcessFrame()) {
+            image.close()
+            return
+        }
         if (!processing.compareAndSet(false, true)) {
             image.close()
             return
