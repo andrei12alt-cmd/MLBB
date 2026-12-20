@@ -1,9 +1,12 @@
 package com.teahack.mlbb
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.content.ContextCompat
 import com.teahack.mlbb.models.Hero
 import com.teahack.mlbb.database.AppDatabase
 import com.teahack.mlbb.repository.HeroRepository
@@ -71,15 +75,50 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         repository.seedIfEmpty()
         repository.heroes.collect { heroes = it }
     }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    CaptureService.ACTION_HERO_DETECTED -> {
+                        val hero = heroes.firstOrNull { it.id == intent.getStringExtra("hero_id") }
+                        val detectedSide = intent.getStringExtra("side") ?: "ALLY"
+                        if (hero != null) {
+                            if (detectedSide == "ALLY") {
+                                val slot = ally.indexOfFirst { it == null }
+                                if (slot >= 0) ally = ally.toMutableList().also { it[slot] = hero }
+                            } else {
+                                val slot = enemy.indexOfFirst { it == null }
+                                if (slot >= 0) enemy = enemy.toMutableList().also { it[slot] = hero }
+                            }
+                            status = "DETECTED • ${hero.name} → ${detectedSide}"
+                        } else status = "DETECTED HERO NOT IN LOCAL DATABASE"
+                    }
+                    CaptureService.ACTION_SCAN_STATUS -> status = intent.getStringExtra("status") ?: "SCANNER STATUS"
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(CaptureService.ACTION_HERO_DETECTED)
+            addAction(CaptureService.ACTION_SCAN_STATUS)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+
     val analysis = remember(ally, enemy, heroes) {
         DraftAnalyzer.analyze(ally.filterNotNull(), enemy.filterNotNull(), heroes)
     }
     val projectionManager = remember { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val service = Intent(context, CaptureService::class.java).putExtra("resultCode", result.resultCode).putExtra("data", result.data)
-            androidx.core.content.ContextCompat.startForegroundService(context, service)
-            status = "CAPTURE PERMISSION GRANTED • SERVICE ACTIVE"
+            val service = Intent(context, CaptureService::class.java)
+                .putExtra("resultCode", result.resultCode)
+                .putExtra("data", result.data)
+                .putStringArrayListExtra("hero_ids", ArrayList(heroes.map { it.id }))
+                .putStringArrayListExtra("hero_names", ArrayList(heroes.map { it.name }))
+            ContextCompat.startForegroundService(context, service)
+            status = "CAPTURE PERMISSION GRANTED • STARTING SCANNER"
         } else status = "SCREEN CAPTURE PERMISSION DENIED"
     }
     Column(Modifier.fillMaxSize().background(Black).padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
