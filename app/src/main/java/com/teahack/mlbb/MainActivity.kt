@@ -47,7 +47,7 @@ import com.teahack.mlbb.FloatingWindowService
 import kotlinx.coroutines.launch
 
 private val Black = Color(0xFF080A0F)
-private val Neon = Neon
+private val Neon: Color = Color(0xFFD6B15E)
 private val DarkGreen = Color(0xFF171A22)
 private val EnemyRed = Color(0xFFFF647C)
 private val Muted = Color(0xFF9AA3B2)
