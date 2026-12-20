@@ -1,6 +1,6 @@
-package com.teahack.mlbb.analysis
+package com.projectmei.meihub.analysis
 
-import com.teahack.mlbb.models.Hero
+import com.projectmei.meihub.models.Hero
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
