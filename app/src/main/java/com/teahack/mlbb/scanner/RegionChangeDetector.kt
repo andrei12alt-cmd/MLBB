@@ -93,3 +93,19 @@ class RegionChangeDetector(
         return (red + green + blue) / 3
     }
 }
+
+
+/** Integer crop bounds derived from a normalized region for a concrete frame size. */
+data class ScanPixelBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val width: Int get() = right - left
+    val height: Int get() = bottom - top
+}
+
+fun NormalizedScanRegion.toPixelBounds(frameWidth: Int, frameHeight: Int): ScanPixelBounds {
+    require(frameWidth > 0 && frameHeight > 0)
+    val l = (left * frameWidth).toInt().coerceIn(0, frameWidth - 1)
+    val t = (top * frameHeight).toInt().coerceIn(0, frameHeight - 1)
+    val r = kotlin.math.ceil(right * frameWidth).toInt().coerceIn(l + 1, frameWidth)
+    val b = kotlin.math.ceil(bottom * frameHeight).toInt().coerceIn(t + 1, frameHeight)
+    return ScanPixelBounds(l, t, r, b)
+}
