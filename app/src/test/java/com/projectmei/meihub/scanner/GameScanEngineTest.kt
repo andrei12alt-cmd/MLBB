@@ -84,6 +84,8 @@ class GameScanEngineTest {
         assertEquals(754, HudTextParser.timerSeconds("12:34"))
         assertEquals(Triple(7, 2, 9), HudTextParser.kda("7 / 2 / 9"))
         assertEquals(12_450, HudTextParser.goldAmount("12,450"))
+        assertEquals(12_400, HudTextParser.goldAmount("12.4K"))
+        assertEquals(8_000, HudTextParser.goldAmount("8k"))
     }
 
     @Test
