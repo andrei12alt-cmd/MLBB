@@ -1,4 +1,4 @@
-# TeaHack MLBB Draft Analyzer
+# Project Mei — MLBB Draft Companion
 
 Android/Kotlin/Jetpack Compose draft companion with Room persistence, online hero-catalog synchronization, offline heuristic recommendations, manual draft board, and explicit MediaProjection consent entry point.
 
@@ -33,7 +33,7 @@ The **SYNC HERO DATA ONLINE** action fetches the community MLBB Wiki API at:
 The returned roster is validated, normalized, and atomically cached in Room. After a successful sync, the roster remains available offline. If the endpoint is unavailable or its response changes, the app keeps its previous local catalog. This is an independent community service, not an official Moonton API. The API documents weekly community-wiki updates and requires attribution to the Mobile Legends Wiki under CC BY-SA; see https://mlbbdex.com/en/api-doc and https://mlbbdex.com/en/methodology. Availability and schema can change. Counter/synergy/CC/mobility data is only populated when present in the response; absent values remain neutral defaults.
 
 ## Build APK with GitHub Actions
-A workflow is included at `.github/workflows/android-apk.yml`. Push this project to a GitHub repository, then open **Actions → Build Android APK → Run workflow**. Download the `teahack-mlbb-debug-apk` artifact after the workflow succeeds.
+A workflow is included at `.github/workflows/android-apk.yml`. Push this project to a GitHub repository, then open **Actions → Build Android APK → Run workflow**. Download the `project-mei-debug-apk` artifact after the workflow succeeds.
 
 For a local debug APK, install Android Studio/Android SDK and run:
 ```bash
