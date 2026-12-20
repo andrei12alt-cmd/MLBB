@@ -24,8 +24,8 @@ import kotlinx.coroutines.*
 
 /**
  * Foreground service for user-approved MediaProjection screen scanning.
- * Frames are captured through a VirtualDisplay + ImageReader, throttled to one OCR pass every
- * [SCAN_INTERVAL_MS], and processed on-device with ML Kit. Nothing is stored or uploaded.
+ * Capture and OCR are intentionally separate: ImageReader can deliver frames faster than
+ * OCR runs, and the newest frame is used when the OCR interval allows it. Processing is local.
  */
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -49,12 +49,12 @@ class CaptureService : Service() {
         val stopIntent = PendingIntent.getService(this, 1, Intent(this, CaptureService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("MeiHub draft scanner active")
-            .setContentText("Screen text is read on this device only.")
+            .setContentTitle("MeiHub screen scanner active")
+            .setContentText("Visible screen content is processed on this device.")
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
             .setOngoing(true).build()
-        // Must be in the foreground with the mediaProjection type before obtaining the projection.
         startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_DATA, Intent::class.java) }
         if (resultCode != Activity.RESULT_OK || data == null || projection != null) {
@@ -62,7 +62,7 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         runCatching { startCapture(resultCode, data) }.onFailure { e ->
-            ScannerBus.update { it.copy(running = false, message = "Scanner failed to start: ${e.message}") }
+            ScannerBus.update { it.copy(running = false, message = "Scanner failed to start: ${e.message ?: "unknown error"}") }
             stopSelf()
         }
         return START_NOT_STICKY
@@ -70,52 +70,125 @@ class CaptureService : Service() {
 
     private fun startCapture(resultCode: Int, data: Intent) {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val proj = manager.getMediaProjection(resultCode, data) ?: error("projection unavailable")
+        val proj = manager.getMediaProjection(resultCode, data) ?: error("Screen-capture permission was not granted")
         projection = proj
         val t = HandlerThread("meihub-capture").also { it.start() }; thread = t
         val handler = Handler(t.looper)
-        // Android 14+ requires a callback registered before createVirtualDisplay.
         proj.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { stopSelf() }
+            override fun onStop() {
+                ScannerBus.update { it.copy(running = false, message = "Screen capture permission ended") }
+                stopSelf()
+            }
         }, handler)
 
         val (width, height, dpi) = screenSize()
-        // Half resolution keeps OCR fast while names stay legible.
-        val w = (width / 2).coerceAtLeast(360); val h = (height / 2).coerceAtLeast(360)
-        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2).also { imageReader = it }
+        // Keep a 2x downscaled buffer for OCR, but retain the device density scale.
+        val w = (width / 2).coerceAtLeast(360)
+        val h = (height / 2).coerceAtLeast(360)
+        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3).also { imageReader = it }
         reader.setOnImageAvailableListener({ r -> onFrame(r) }, handler)
-        virtualDisplay = proj.createVirtualDisplay("meihub-scan", w, h, dpi / 2,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, handler)
+        virtualDisplay = proj.createVirtualDisplay(
+            "meihub-scan", w, h, dpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, handler
+        ) ?: error("Android could not create the screen capture display")
 
-        scope.launch { AppDatabase.get(this@CaptureService).heroDao().observeAll().collect { heroes = it } }
-        ScannerBus.update { it.copy(running = true, framesProcessed = 0, message = "Scanning… open the MLBB draft screen") }
+        ScannerBus.update {
+            it.copy(
+                running = true,
+                framesCaptured = 0,
+                framesProcessed = 0,
+                framesSkipped = 0,
+                detections = emptyList(),
+                lastFrameMillis = 0,
+                lastScanMillis = 0,
+                catalogReady = false,
+                message = "Starting screen capture… loading hero catalog"
+            )
+        }
+        scope.launch {
+            try {
+                AppDatabase.get(this@CaptureService).heroDao().observeAll().collect { catalog ->
+                    heroes = catalog
+                    ScannerBus.update { state ->
+                        state.copy(
+                            catalogReady = catalog.isNotEmpty(),
+                            message = when {
+                                catalog.isEmpty() -> "Screen capture is active, but the hero catalog is empty. Open Heroes or sync the catalog."
+                                state.framesCaptured == 0L -> "Ready • open the MLBB draft screen"
+                                else -> state.message
+                            }
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                ScannerBus.update { it.copy(catalogReady = false, message = "Hero catalog error: ${e.message ?: "unknown error"}") }
+            }
+        }
     }
 
     private fun onFrame(reader: ImageReader) {
         val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return
         val now = System.currentTimeMillis()
-        if (busy || now - lastScan < SCAN_INTERVAL_MS || heroes.isEmpty()) { image.close(); return }
+        val frameWidth = image.width
+        val frameHeight = image.height
         val bitmap = try {
             val plane = image.planes[0]
-            val rowPadding = plane.rowStride - plane.pixelStride * image.width
-            val padded = Bitmap.createBitmap(image.width + rowPadding / plane.pixelStride, image.height, Bitmap.Config.ARGB_8888)
+            val rowPadding = plane.rowStride - plane.pixelStride * frameWidth
+            val paddedWidth = frameWidth + rowPadding / plane.pixelStride
+            val padded = Bitmap.createBitmap(paddedWidth, frameHeight, Bitmap.Config.ARGB_8888)
             padded.copyPixelsFromBuffer(plane.buffer)
-            if (rowPadding == 0) padded else Bitmap.createBitmap(padded, 0, 0, image.width, image.height).also { padded.recycle() }
-        } catch (e: Exception) { null } finally { image.close() }
-        bitmap ?: return
-        busy = true; lastScan = now
+            if (rowPadding == 0) padded
+            else Bitmap.createBitmap(padded, 0, 0, frameWidth, frameHeight).also { padded.recycle() }
+        } catch (e: Exception) {
+            ScannerBus.update { it.copy(message = "Could not decode captured frame: ${e.message ?: "unknown error"}") }
+            null
+        } finally {
+            image.close()
+        }
+
+        ScannerBus.update { it.copy(framesCaptured = it.framesCaptured + 1, lastFrameMillis = now) }
+        if (bitmap == null) return
+
+        val skipReason = when {
+            busy -> "OCR busy"
+            now - lastScan < SCAN_INTERVAL_MS -> "OCR interval"
+            heroes.isEmpty() -> "hero catalog unavailable"
+            else -> null
+        }
+        if (skipReason != null) {
+            bitmap.recycle()
+            ScannerBus.update { state ->
+                state.copy(
+                    framesSkipped = state.framesSkipped + 1,
+                    message = when (skipReason) {
+                        "hero catalog unavailable" -> "Capturing screen • waiting for hero catalog"
+                        else -> "Capturing screen • OCR skipped ($skipReason)"
+                    }
+                )
+            }
+            return
+        }
+
+        busy = true
+        lastScan = now
         val pool = heroes
         scope.launch {
             try {
                 val found = recognizer.recognize(bitmap, pool)
-                ScannerBus.update { s ->
-                    s.copy(framesProcessed = s.framesProcessed + 1, lastScanMillis = now,
-                        detections = if (found.isNotEmpty()) found else s.detections,
-                        message = if (found.isEmpty()) "Scanning… no hero names visible" else "Detected ${found.size} hero name(s)")
+                ScannerBus.update { state ->
+                    state.copy(
+                        framesProcessed = state.framesProcessed + 1,
+                        lastScanMillis = now,
+                        detections = if (found.isNotEmpty()) found else emptyList(),
+                        message = if (found.isEmpty()) "Screen scanned • no hero names recognized" else "Recognized ${found.size} hero name(s)"
+                    )
                 }
             } catch (e: Exception) {
-                ScannerBus.update { it.copy(message = "OCR error: ${e.message}") }
-            } finally { bitmap.recycle(); busy = false }
+                ScannerBus.update { it.copy(message = "OCR failed: ${e.message ?: "unknown error"}") }
+            } finally {
+                bitmap.recycle()
+                busy = false
+            }
         }
     }
 
@@ -124,14 +197,18 @@ class CaptureService : Service() {
         val wm = getSystemService(WindowManager::class.java)
         val dpi = resources.displayMetrics.densityDpi
         return if (Build.VERSION.SDK_INT >= 30) {
-            val b = wm.maximumWindowMetrics.bounds; Triple(b.width(), b.height(), dpi)
+            val b = wm.maximumWindowMetrics.bounds
+            Triple(b.width(), b.height(), dpi)
         } else {
-            val m = DisplayMetrics(); wm.defaultDisplay.getRealMetrics(m); Triple(m.widthPixels, m.heightPixels, dpi)
+            val m = DisplayMetrics()
+            wm.defaultDisplay.getRealMetrics(m)
+            Triple(m.widthPixels, m.heightPixels, dpi)
         }
     }
 
     override fun onDestroy() {
         virtualDisplay?.release(); virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close(); imageReader = null
         projection?.stop(); projection = null
         thread?.quitSafely(); thread = null
@@ -149,6 +226,6 @@ class CaptureService : Service() {
         const val ACTION_STOP = "com.teahack.mlbb.STOP_SCAN"
         private const val CHANNEL = "capture"
         private const val NOTIFICATION_ID = 42
-        const val SCAN_INTERVAL_MS = 1500L
+        const val SCAN_INTERVAL_MS = 1_500L
     }
 }
