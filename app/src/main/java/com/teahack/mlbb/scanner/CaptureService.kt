@@ -1,4 +1,4 @@
-package com.teahack.mlbb.scanner
+package com.projectmei.meihub.scanner
 
 import android.app.Activity
 import android.app.NotificationChannel
@@ -175,7 +175,7 @@ class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_HERO_DETECTED = "com.teahack.mlbb.HERO_DETECTED"
-        const val ACTION_SCAN_STATUS = "com.teahack.mlbb.SCAN_STATUS"
+        const val ACTION_HERO_DETECTED = "com.projectmei.meihub.HERO_DETECTED"
+        const val ACTION_SCAN_STATUS = "com.projectmei.meihub.SCAN_STATUS"
     }
 }
