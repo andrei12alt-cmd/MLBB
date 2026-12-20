@@ -207,11 +207,11 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         ) { Text("↻ SYNC HERO DATA ONLINE") }
         Text("Source: MLBBDex / Mobile Legends Wiki • CC BY-SA • cached locally", color=Color.LightGray, style=MaterialTheme.typography.labelSmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={ requestedScanMode = "DRAFT"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }, modifier=Modifier.weight(1f)) { Text("DRAFT SCAN") }
+            Button(onClick={ context.stopService(Intent(context, CaptureService::class.java)); requestedScanMode = "DRAFT"; status = "PREPARING DRAFT SCANNER…"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }, modifier=Modifier.weight(1f)) { Text("DRAFT SCAN") }
             OutlinedButton(onClick={ context.stopService(Intent(context, CaptureService::class.java)); status="SCANNER STOPPED" }, modifier=Modifier.weight(1f)) { Text("STOP SCAN") }
         }
         Button(
-            onClick = { requestedScanMode = "HUD"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) },
+            onClick = { context.stopService(Intent(context, CaptureService::class.java)); requestedScanMode = "HUD"; status = "PREPARING LIVE HUD SCANNER…"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Black)
         ) { Text("START LIVE HUD SCANNER") }
