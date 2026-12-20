@@ -1,7 +1,7 @@
-package com.teahack.mlbb.repository
+package com.projectmei.meihub.repository
 
-import com.teahack.mlbb.database.HeroDao
-import com.teahack.mlbb.models.Hero
+import com.projectmei.meihub.database.HeroDao
+import com.projectmei.meihub.models.Hero
 import kotlinx.coroutines.flow.Flow
 
 class HeroRepository(
