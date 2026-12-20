@@ -46,14 +46,14 @@ class FloatingWindowService : Service() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(14, 12, 14, 12)
                 background = GradientDrawable().apply {
-                    setColor(0xEE101A14.toInt())
+                    setColor(0xEE080A0F.toInt())
                     cornerRadius = 24f
-                    setStroke(2, 0xFF39FF83.toInt())
+                    setStroke(2, 0xFFD6B15E.toInt())
                 }
             }
             val heading = TextView(this).apply {
                 textSize = 13f
-                setTextColor(0xFF39FF83.toInt())
+                setTextColor(0xFFD6B15E.toInt())
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setPadding(0, 0, 0, 8)
             }
@@ -66,7 +66,7 @@ class FloatingWindowService : Service() {
             val close = TextView(this).apply {
                 text = "CLOSE  ×"
                 textSize = 11f
-                setTextColor(0xFFFFD36A.toInt())
+                setTextColor(0xFFD6B15E.toInt())
                 gravity = Gravity.END
                 setPadding(0, 10, 0, 0)
                 setOnClickListener {
