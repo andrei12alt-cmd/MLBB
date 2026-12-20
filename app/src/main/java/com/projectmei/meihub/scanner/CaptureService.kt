@@ -157,6 +157,8 @@ class CaptureService : Service() {
         var bitmap: Bitmap? = null
         var asyncOwnsBitmap = false
         var hudOwnsBitmap = false
+        var draftTaskStarted = false
+        val draftTaskReleased = AtomicBoolean(false)
         try {
             val plane = image.planes[0]
             val buffer = plane.buffer
@@ -185,6 +187,7 @@ class CaptureService : Service() {
             if (!beginDraftTask()) {
                 throw IllegalStateException("DRAFT SCANNER IS STOPPING")
             }
+            draftTaskStarted = true
             recognizer.process(InputImage.fromBitmap(draftBitmap, 0))
                 .addOnSuccessListener { result ->
                     result.textBlocks.forEach { block ->
@@ -208,7 +211,7 @@ class CaptureService : Service() {
                 .addOnFailureListener { broadcastStatus("SCAN OCR ERROR • " + (it.message ?: "TRY AGAIN")) }
                 .addOnCompleteListener {
                     if (!draftBitmap.isRecycled) runCatching { draftBitmap.recycle() }
-                    endDraftTask()
+                    if (draftTaskReleased.compareAndSet(false, true)) endDraftTask()
                     processing.set(false)
                 }
             asyncOwnsBitmap = true
@@ -219,6 +222,7 @@ class CaptureService : Service() {
             runCatching { image.close() }
             padded?.let { if (!it.isRecycled) runCatching { it.recycle() } }
             bitmap?.let { if (!it.isRecycled) runCatching { it.recycle() } }
+            if (draftTaskStarted && draftTaskReleased.compareAndSet(false, true)) endDraftTask()
             if (!asyncOwnsBitmap && !hudOwnsBitmap) processing.set(false)
         }
     }
