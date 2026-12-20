@@ -117,7 +117,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    val analysis = remember(ally, enemy, heroes) {
+    val analysis = remember(ally, enemy, heroes, selectedLane) {
         DraftAnalyzer.analyze(ally.filterNotNull(), enemy.filterNotNull(), heroes, selectedLane)
     }
 
