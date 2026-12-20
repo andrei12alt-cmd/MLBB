@@ -18,8 +18,8 @@ For a signed release, configure a private signing config in `app/build.gradle.kt
 ## Current implementation boundaries
 - The bundled hero catalog is a small seed catalog, not the complete live MLBB roster. Extend it with a verified, versioned catalog before release.
 - Draft scoring is explainable heuristic ranking, not trained/statistically validated win probability.
-- MediaProjection consent and foreground-service lifecycle are scaffolded. A production scanner still needs ImageReader/VirtualDisplay frame acquisition, throttling, and lifecycle testing on supported Android versions.
-- OCR currently recognizes hero names from a supplied Bitmap; connect captured frames and manual image import to this recognizer to enable end-to-end scanning.
+- MediaProjection uses explicit per-session user consent, a media-projection foreground service, and ImageReader frame acquisition. Draft names are accepted only in an OCR-recognized pick phase and detected team slots; the phase labels and screen regions still need calibration against real MLBB sessions.
+- The live HUD scanner parses timer, KDA, and gold and applies heuristic minimap marker tracking. OCR accuracy, HUD crop coordinates, rotation changes, and capture lifecycle still need real-device validation.
 - Portrait URLs are modeled but no copyrighted hero art is bundled. Populate only from assets you have rights to use.
 - Hero matchup/counter data needs validation and regular balance-patch updates.
 
