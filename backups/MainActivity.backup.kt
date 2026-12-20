@@ -1,4 +1,4 @@
-package com.teahack.mlbb
+package com.projectmei.meihub
 
 import android.app.Activity
 import android.content.Context
@@ -24,11 +24,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.teahack.mlbb.models.Hero
-import com.teahack.mlbb.database.AppDatabase
-import com.teahack.mlbb.repository.HeroRepository
-import com.teahack.mlbb.analysis.DraftAnalyzer
-import com.teahack.mlbb.scanner.CaptureService
+import com.projectmei.meihub.models.Hero
+import com.projectmei.meihub.database.AppDatabase
+import com.projectmei.meihub.repository.HeroRepository
+import com.projectmei.meihub.analysis.DraftAnalyzer
+import com.projectmei.meihub.scanner.CaptureService
 import kotlinx.coroutines.launch
 
 private val Black = Color(0xFF050B08)
