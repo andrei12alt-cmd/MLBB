@@ -61,9 +61,9 @@ object RegionFingerprint {
 
 /** Parses common numeric HUD text while leaving uncertain values unchanged. */
 object HudTextParser {
-    private val clock = Regex("""(?<!\\d)(\\d{1,2}):([0-5]\\d)(?!\\d)""")
-    private val kda = Regex("""(?<!\\d)(\\d{1,2})\\s*/\\s*(\\d{1,2})\\s*/\\s*(\\d{1,2})(?!\\d)""")
-    private val gold = Regex("""(?i)(?:gold\\s*)?([0-9][0-9,]{2,})\\s*(?:g)?""")
+    private val clock = Regex("""(?<!\d)(\d{1,2}):([0-5]\d)(?!\d)""")
+    private val kda = Regex("""(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{1,2})(?!\d)""")
+    private val gold = Regex("""(?i)(?:gold\s*)?([0-9][0-9,]{2,})\s*(?:g)?""")
 
     fun timerSeconds(text: String): Int? = clock.find(text)?.let {
         it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt()
