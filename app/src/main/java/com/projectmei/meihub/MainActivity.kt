@@ -160,6 +160,28 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             Text("MLBB DRAFT COMPANION", color=Color.White, style=MaterialTheme.typography.labelLarge, fontWeight=FontWeight.Bold)
             Text(status, color=Muted, style=MaterialTheme.typography.labelSmall)
         }
+        Text("CHOOSE YOUR LANE", color=Neon, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            laneOptions.forEach { lane ->
+                FilterChip(
+                    selected = selectedLane == lane,
+                    onClick = {
+                        selectedLane = lane
+                        context.getSharedPreferences("meihub_settings", Context.MODE_PRIVATE)
+                            .edit().putString("selected_lane", lane).apply()
+                    },
+                    label = { Text(lane) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Neon,
+                        selectedLabelColor = Black
+                    )
+                )
+            }
+        }
+        Text("Suggestions will focus on $selectedLane heroes.", color=Muted, style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick={ side="ALLY"; showPicker=true }, modifier=Modifier.weight(1f)) { Text("+ YOUR PICK") }
             Button(onClick={ side="ENEMY"; showPicker=true }, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=EnemyRed)) { Text("+ ENEMY") }
