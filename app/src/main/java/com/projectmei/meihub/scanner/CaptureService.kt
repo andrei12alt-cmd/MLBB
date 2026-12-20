@@ -31,6 +31,7 @@ class CaptureService : Service() {
     private var worker: HandlerThread? = null
     private var handler: Handler? = null
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val minimapTracker = MinimapEnemyTracker()
     private val hudProcessor by lazy {
         LiveHudOcrProcessor(
             onReadings = { update ->
@@ -42,7 +43,15 @@ class CaptureService : Service() {
                 val gold = value.gold?.toString() ?: "--"
                 broadcastStatus("HUD • " + timer + "s • " + kills + "/" + deaths + "/" + assists + " • " + gold + " gold")
             },
-            onMinimapChanged = { crop -> crop.recycle() }
+            onMinimapChanged = { crop ->
+                try {
+                    val points = MinimapEnemyDetector.detect(crop)
+                    val analysis = minimapTracker.update(points, android.os.SystemClock.elapsedRealtime())
+                    broadcastStatus("MINIMAP • " + analysis.visibleEnemyCount + " enemy markers • " + analysis.sightings.size + " tracked")
+                } finally {
+                    crop.recycle()
+                }
+            }
         )
     }
     private val processing = AtomicBoolean(false)
