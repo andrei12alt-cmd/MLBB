@@ -32,9 +32,7 @@ data class ScanUpdate(
     val rejectedFields: Set<String>
 )
 
-class GameScanEngine(
-    private val unchangedThreshold: Int = 3
-) {
+class GameScanEngine {
     private val lastScannedAt = mutableMapOf<ScanRegion, Long>()
     private val lastFingerprints = mutableMapOf<ScanRegion, Int>()
     private val enemySightings = linkedMapOf<String, EnemySighting>()
