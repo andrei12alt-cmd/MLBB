@@ -76,7 +76,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         repository.heroes.collect { heroes = it }
     }
 
-    DisposableEffect(context) {
+    DisposableEffect(context, heroes) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 when (intent?.action) {
