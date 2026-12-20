@@ -40,7 +40,7 @@ class LiveHudOcrProcessor(
             RegionFingerprint.of(crop)
         } catch (_: Exception) {
             crop.recycle()
-            processNext(frame, regions, index + 1, nowMs)
+            processNext(frame, regions, index + 1, nowMs, onComplete)
             return
         }
 
