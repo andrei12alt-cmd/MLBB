@@ -17,6 +17,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import com.projectmei.meihub.scanner.CaptureService
 
 class FloatingWindowService : Service() {
     private var windowManager: WindowManager? = null
