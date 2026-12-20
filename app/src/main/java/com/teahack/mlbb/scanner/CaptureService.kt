@@ -95,7 +95,12 @@ class CaptureService : Service() {
         return START_NOT_STICKY
     }
 
-    @Suppress("DEPRECATION")\n    private fun readCaptureIntent(intent: Intent?): Intent? =\n        if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)\n        else intent?.getParcelableExtra("data")\n\n    private fun processFrame(image: Image) {
+    @Suppress("DEPRECATION")
+    private fun readCaptureIntent(intent: Intent?): Intent? =
+        if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
+        else intent?.getParcelableExtra("data")
+
+    private fun processFrame(image: Image) {
         if (!processing.compareAndSet(false, true)) {
             image.close()
             return
