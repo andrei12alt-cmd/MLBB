@@ -19,6 +19,9 @@ class LiveHudOcrProcessor(
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private var closed = false
 
+    fun shouldProcessFrame(nowMs: Long = android.os.SystemClock.elapsedRealtime()): Boolean =
+        !closed && engine.dueRegions(nowMs).isNotEmpty()
+
     fun process(frame: Bitmap, nowMs: Long = android.os.SystemClock.elapsedRealtime(), onComplete: () -> Unit = {}) {
         if (closed) { onComplete(); return }
         val ownedFrame = Bitmap.createBitmap(frame)
