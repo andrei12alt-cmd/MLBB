@@ -34,6 +34,14 @@ class GameScanEngineTest {
     }
 
     @Test
+    fun failedRegionCanRetryEvenWhenFingerprintIsUnchanged() {
+        val engine = GameScanEngine()
+        assertTrue(engine.shouldAnalyze(ScanRegion.MATCH_TIMER, 123, 1_000L))
+        engine.invalidateFingerprint(ScanRegion.MATCH_TIMER)
+        assertTrue(engine.shouldAnalyze(ScanRegion.MATCH_TIMER, 123, 2_000L))
+    }
+
+    @Test
     fun cumulativeReadingsRejectBackwardsGlitchesAndKeepLastValid() {
         val engine = GameScanEngine()
         engine.accept(MatchReadings(timerSeconds = 120, kills = 3, deaths = 1, assists = 4, gold = 5_000))
