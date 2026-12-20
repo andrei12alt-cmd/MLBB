@@ -1,6 +1,6 @@
-package com.teahack.mlbb.analysis
+package com.projectmei.meihub.analysis
 
-import com.teahack.mlbb.models.Hero
+import com.projectmei.meihub.models.Hero
 
 data class Recommendation(val hero: Hero, val score: Int, val counters: List<String>, val explanation: String)
 data class DraftAnalysis(val advantagePercent: Int, val recommendations: List<Recommendation>, val summary: String)
