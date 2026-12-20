@@ -63,7 +63,7 @@ class CaptureService : Service() {
     }
     private val hudProcessor by hudProcessorDelegate
     private val processing = AtomicBoolean(false)
-    private val detected = mutableSetOf<String>()
+    private val draftPickDetector = DraftPickDetector()
     private var heroIds: List<String> = emptyList()
     private var heroNames: List<String> = emptyList()
     private var scanMode: String = "DRAFT"
@@ -97,6 +97,7 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         scanMode = intent?.getStringExtra("scan_mode") ?: "DRAFT"
+        if (scanMode == "DRAFT") draftPickDetector.reset()
         heroIds = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_ids") ?: emptyList() else emptyList()
         heroNames = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_names") ?: emptyList() else emptyList()
         val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
@@ -208,22 +209,32 @@ class CaptureService : Service() {
             draftTaskStarted = true
             recognizer.process(InputImage.fromBitmap(draftBitmap, 0))
                 .addOnSuccessListener { result ->
-                    result.textBlocks.forEach { block ->
-                        block.lines.forEach { line ->
-                            val normalized = line.text.trim().lowercase()
-                            val index = heroNames.indexOfFirst { name ->
-                                normalized == name.lowercase() || normalized.contains(name.lowercase())
-                            }
-                            if (index >= 0 && index < heroIds.size && detected.add(heroIds[index])) {
-                                val centerX = line.boundingBox?.centerX() ?: draftBitmap.width / 2
-                                val detectedSide = if (centerX < draftBitmap.width / 2) "ALLY" else "ENEMY"
-                                val event = Intent(ACTION_HERO_DETECTED).setPackage(packageName)
-                                    .putExtra("hero_id", heroIds[index])
-                                    .putExtra("hero_name", heroNames[index])
-                                    .putExtra("side", detectedSide)
-                                sendBroadcast(event)
-                            }
+                    val ocrLines = result.textBlocks.flatMap { block ->
+                        block.lines.mapNotNull { line ->
+                            val bounds = line.boundingBox ?: return@mapNotNull null
+                            DraftOcrLine(line.text, bounds.left, bounds.top, bounds.right, bounds.bottom)
                         }
+                    }
+                    val heroes = heroIds.indices.mapNotNull { index ->
+                        val id = heroIds.getOrNull(index) ?: return@mapNotNull null
+                        val name = heroNames.getOrNull(index) ?: return@mapNotNull null
+                        com.projectmei.meihub.models.Hero(
+                            id = id,
+                            name = name,
+                            roles = "",
+                            portraitUrl = ""
+                        )
+                    }
+                    draftPickDetector.observe(
+                        ocrLines, heroes, draftBitmap.width, draftBitmap.height,
+                        android.os.SystemClock.elapsedRealtime()
+                    ).forEach { pick ->
+                        val event = Intent(ACTION_HERO_DETECTED).setPackage(packageName)
+                            .putExtra("hero_id", pick.hero.id)
+                            .putExtra("hero_name", pick.hero.name)
+                            .putExtra("side", pick.side)
+                            .putExtra("slot", pick.slot)
+                        sendBroadcast(event)
                     }
                 }
                 .addOnFailureListener { broadcastStatus("SCAN OCR ERROR • " + (it.message ?: "TRY AGAIN")) }
