@@ -109,6 +109,18 @@ class GameScanEngine {
         enemySightings[id] = EnemySighting(id, x, y, nowMs)
     }
 
+    /** Remove expired last-seen intel so stale markers cannot grow without bound. */
+    @Synchronized
+    fun pruneEnemySightings(nowMs: Long, maxAgeMs: Long = 60_000L) {
+        val iterator = enemySightings.iterator()
+        while (iterator.hasNext()) {
+            val sighting = iterator.next().value
+            if (nowMs < sighting.lastSeenAtMs || nowMs - sighting.lastSeenAtMs > maxAgeMs) {
+                iterator.remove()
+            }
+        }
+    }
+
     /** Snapshot ordered by most recently seen; entries remain as last-seen intel. */
     @Synchronized
     fun enemySnapshot(): List<EnemySighting> =
