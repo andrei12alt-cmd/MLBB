@@ -46,7 +46,7 @@ class LiveHudOcrProcessor(
 
         if (!engine.shouldAnalyze(region, fingerprint, nowMs)) {
             crop.recycle()
-            processNext(frame, regions, index + 1, nowMs)
+            processNext(frame, regions, index + 1, nowMs, onComplete)
             return
         }
 
@@ -54,7 +54,7 @@ class LiveHudOcrProcessor(
             // The consumer may run lightweight image processing on this crop.
             onMinimapChanged(Bitmap.createBitmap(crop))
             crop.recycle()
-            processNext(frame, regions, index + 1, nowMs)
+            processNext(frame, regions, index + 1, nowMs, onComplete)
             return
         }
 
@@ -80,7 +80,7 @@ class LiveHudOcrProcessor(
             }
             .addOnCompleteListener {
                 crop.recycle()
-                processNext(frame, regions, index + 1, nowMs)
+                processNext(frame, regions, index + 1, nowMs, onComplete)
             }
     }
 
