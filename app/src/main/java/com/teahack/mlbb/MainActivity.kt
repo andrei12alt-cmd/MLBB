@@ -46,10 +46,11 @@ import com.teahack.mlbb.scanner.CaptureService
 import com.teahack.mlbb.FloatingWindowService
 import kotlinx.coroutines.launch
 
-private val Black = Color(0xFF050B08)
-private val Neon = Color(0xFF39FF83)
-private val DarkGreen = Color(0xFF10251A)
-private val EnemyRed = Color(0xFFFF5268)
+private val Black = Color(0xFF080A0F)
+private val Neon = Neon
+private val DarkGreen = Color(0xFF171A22)
+private val EnemyRed = Color(0xFFFF647C)
+private val Muted = Color(0xFF9AA3B2)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,9 +143,18 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             status = "CAPTURE PERMISSION GRANTED • STARTING SCANNER"
         } else status = "SCREEN CAPTURE PERMISSION DENIED"
     }
-    Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Text("MEIHUB // MLBB DRAFT ANALYZER", color=Neon, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Black)
-        Text(status, color=Neon, style=MaterialTheme.typography.labelSmall)
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF11141C), Black))).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.linearGradient(listOf(Color(0xFF29251D), Color(0xFF171A22))), RoundedCornerShape(22.dp))
+                .border(1.dp, Color(0xFF51452B), RoundedCornerShape(22.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text("MEIHUB", color=Neon, style=MaterialTheme.typography.headlineMedium, fontWeight=FontWeight.Black)
+            Text("MLBB DRAFT COMPANION", color=Color.White, style=MaterialTheme.typography.labelLarge, fontWeight=FontWeight.Bold)
+            Text(status, color=Muted, style=MaterialTheme.typography.labelSmall)
+        }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick={ side="ALLY"; showPicker=true }, modifier=Modifier.weight(1f)) { Text("+ YOUR PICK") }
             Button(onClick={ side="ENEMY"; showPicker=true }, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=EnemyRed)) { Text("+ ENEMY") }
@@ -157,16 +167,21 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         TeamSlots(ally, false) { slot -> selectedSlot=slot; side="ALLY"; showPicker=true }
         Text("ENEMY TEAM  ${enemy.count { it!=null }}/5", color=EnemyRed, fontWeight=FontWeight.Bold)
         TeamSlots(enemy, true) { slot -> selectedSlot=slot; side="ENEMY"; showPicker=true }
-        Card(colors=CardDefaults.cardColors(containerColor=DarkGreen)) {
-            Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                Text("DRAFT ADVANTAGE • HEURISTIC", color=Neon, fontWeight=FontWeight.Bold)
-                Text("${analysis.advantagePercent}% estimated advantage", style=MaterialTheme.typography.headlineSmall, color=Color.White)
-                Text(analysis.summary, color=Color.LightGray, style=MaterialTheme.typography.bodySmall)
+        Card(
+            modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF51452B), RoundedCornerShape(18.dp)),
+            shape = RoundedCornerShape(18.dp),
+            colors=CardDefaults.cardColors(containerColor=DarkGreen)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Text("DRAFT ADVANTAGE", color=Neon, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.labelLarge)
+                Text("${analysis.advantagePercent}%", style=MaterialTheme.typography.displaySmall, color=Color.White, fontWeight=FontWeight.Black)
+                Text("HEURISTIC ESTIMATE", color=Muted, style=MaterialTheme.typography.labelSmall)
+                Text(analysis.summary, color=Color.LightGray, style=MaterialTheme.typography.bodyMedium)
             }
         }
-        Text("TOP COUNTER PICKS", color=Neon, fontWeight=FontWeight.Bold)
+        Text("TOP COUNTER PICKS", color=Neon, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.titleMedium)
         analysis.recommendations.forEach { rec ->
-            Row(Modifier.fillMaxWidth().background(DarkGreen, RoundedCornerShape(8.dp)).padding(9.dp), horizontalArrangement=Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().background(DarkGreen, RoundedCornerShape(14.dp)).border(1.dp, Color(0xFF292E39), RoundedCornerShape(14.dp)).padding(13.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text("${rec.hero.name} • ${rec.hero.roles}", color=Color.White, fontWeight=FontWeight.Bold)
                     Text(rec.explanation, color=Color.LightGray, style=MaterialTheme.typography.bodySmall)
@@ -217,7 +232,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         }
         AlertDialog(
             onDismissRequest = { showPicker = false },
-            containerColor = Color(0xFF100E09),
+            containerColor = Color(0xFF171A22),
             title = { Text("SELECT $side HERO", color = Color(0xFFD6B15E)) },
             text = {
                 Column {
