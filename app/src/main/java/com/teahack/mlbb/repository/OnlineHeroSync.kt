@@ -1,6 +1,6 @@
-package com.teahack.mlbb.repository
+package com.projectmei.meihub.repository
 
-import com.teahack.mlbb.models.Hero
+import com.projectmei.meihub.models.Hero
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -24,7 +24,7 @@ class OnlineHeroSync(
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "TeaHack-MLBB-Draft-Analyzer/2.0")
+            setRequestProperty("User-Agent", "ProjectMei-MLBB-Draft-Analyzer/2.0")
         }
         try {
             val code = connection.responseCode
