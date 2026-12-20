@@ -1,7 +1,7 @@
-package com.teahack.mlbb.database
+package com.projectmei.meihub.database
 
 import androidx.room.*
-import com.teahack.mlbb.models.Hero
+import com.projectmei.meihub.models.Hero
 import kotlinx.coroutines.flow.Flow
 
 @Dao
