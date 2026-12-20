@@ -58,6 +58,7 @@ class CaptureService : Service() {
     private val detected = mutableSetOf<String>()
     private var heroIds: List<String> = emptyList()
     private var heroNames: List<String> = emptyList()
+    private var scanMode: String = "DRAFT"
 
     override fun onCreate() {
         super.onCreate()
@@ -78,8 +79,9 @@ class CaptureService : Service() {
         } else startForeground(42, notification)
 
         if (projection != null) return START_NOT_STICKY
-        heroIds = intent?.getStringArrayListExtra("hero_ids") ?: emptyList()
-        heroNames = intent?.getStringArrayListExtra("hero_names") ?: emptyList()
+        scanMode = intent?.getStringExtra("scan_mode") ?: "DRAFT"
+        heroIds = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_ids") ?: emptyList() else emptyList()
+        heroNames = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_names") ?: emptyList() else emptyList()
         val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data = readCaptureIntent(intent)
         if (resultCode != Activity.RESULT_OK || data == null) {
@@ -124,7 +126,7 @@ class CaptureService : Service() {
         else intent?.getParcelableExtra("data")
 
     private fun processFrame(image: Image) {
-        if (heroNames.isEmpty() && !hudProcessor.shouldProcessFrame()) {
+        if (scanMode == "HUD" && !hudProcessor.shouldProcessFrame()) {
             image.close()
             return
         }
@@ -145,7 +147,7 @@ class CaptureService : Service() {
             padded.recycle()
             image.close()
 
-            if (heroNames.isEmpty()) {
+            if (scanMode == "HUD") {
                 hudProcessor.process(bitmap) {
                     if (!bitmap.isRecycled) bitmap.recycle()
                     processing.set(false)
@@ -200,8 +202,8 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         releaseCapture()
-        if (heroNames.isNotEmpty()) recognizer.close()
-        if (heroNames.isEmpty()) hudProcessor.close()
+        if (scanMode == "DRAFT") recognizer.close()
+        if (scanMode == "HUD") hudProcessor.close()
         worker?.quitSafely()
         worker = null
         handler = null
