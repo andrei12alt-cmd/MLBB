@@ -59,6 +59,15 @@ class GameScanEngine {
     }
 
     /**
+     * Clears the cached image fingerprint after a processing failure. The next
+     * scheduled scan retries OCR even if the screen pixels have not changed.
+     */
+    @Synchronized
+    fun invalidateFingerprint(region: ScanRegion) {
+        lastFingerprints.remove(region)
+    }
+
+    /**
      * Applies only plausible cumulative readings. Timer and K/D/A must not move
      * backwards. Gold is allowed to decrease because purchases are legitimate.
      * Large gold jumps are rejected as likely OCR glitches.
