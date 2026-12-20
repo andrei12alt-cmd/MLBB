@@ -1,4 +1,4 @@
-package com.teahack.mlbb.models
+package com.projectmei.meihub.models
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
