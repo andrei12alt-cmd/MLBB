@@ -83,7 +83,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         } else status = "SCREEN CAPTURE PERMISSION DENIED"
     }
     Column(Modifier.fillMaxSize().background(Black).padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Text("TEAHACK // MLBB DRAFT ANALYZER", color=Neon, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Black)
+        Text("MEIHUB // MLBB DRAFT ANALYZER", color=Neon, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Black)
         Text(status, color=Neon, style=MaterialTheme.typography.labelSmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick={ side="ALLY"; showPicker=true }, modifier=Modifier.weight(1f)) { Text("+ YOUR PICK") }
