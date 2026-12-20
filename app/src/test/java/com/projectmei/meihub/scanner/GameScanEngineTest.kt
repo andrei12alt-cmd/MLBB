@@ -50,6 +50,17 @@ class GameScanEngineTest {
     }
 
     @Test
+    fun minimapTrackerKeepsEnemyIdsAcrossNearbySightings() {
+        val tracker = MinimapEnemyTracker(matchRadius = .15f)
+        val first = tracker.update(listOf(MinimapPoint(.2f, .3f), MinimapPoint(.8f, .7f)), 1_000L)
+        val second = tracker.update(listOf(MinimapPoint(.21f, .31f), MinimapPoint(.79f, .69f)), 1_500L)
+
+        assertEquals(2, first.visibleEnemyCount)
+        assertEquals(2, second.visibleEnemyCount)
+        assertEquals(first.sightings.map { it.id }.toSet(), second.sightings.map { it.id }.toSet())
+    }
+
+    @Test
     fun hudParserReadsTimerKdaAndGold() {
         assertEquals(754, HudTextParser.timerSeconds("12:34"))
         assertEquals(Triple(7, 2, 9), HudTextParser.kda("7 / 2 / 9"))
