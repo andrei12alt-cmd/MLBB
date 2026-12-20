@@ -1,10 +1,10 @@
-package com.teahack.mlbb.scanner
+package com.projectmei.meihub.scanner
 
 import android.graphics.Bitmap
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.teahack.mlbb.models.Hero
+import com.projectmei.meihub.models.Hero
 import kotlinx.coroutines.tasks.await
 
 data class DetectedHero(val hero: Hero, val confidence: Float, val matchedText: String)
