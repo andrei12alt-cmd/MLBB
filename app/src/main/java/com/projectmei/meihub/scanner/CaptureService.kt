@@ -136,35 +136,44 @@ class CaptureService : Service() {
 
     private fun processFrame(image: Image) {
         if (scanMode == "HUD" && !hudProcessor.shouldProcessFrame()) {
-            image.close()
+            runCatching { image.close() }
             return
         }
         if (!processing.compareAndSet(false, true)) {
-            image.close()
+            runCatching { image.close() }
             return
         }
+
+        var padded: Bitmap? = null
+        var bitmap: Bitmap? = null
+        var asyncOwnsBitmap = false
+        var hudOwnsBitmap = false
         try {
             val plane = image.planes[0]
             val buffer = plane.buffer
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
+            require(pixelStride > 0 && rowStride > 0) { "INVALID IMAGE STRIDE" }
             val paddedWidth = rowStride / pixelStride
-            val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+            padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
             buffer.rewind()
             padded.copyPixelsFromBuffer(buffer)
-            val bitmap = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+            bitmap = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
             padded.recycle()
-            image.close()
+            padded = null
 
             if (scanMode == "HUD") {
-                hudProcessor.process(bitmap) {
-                    if (!bitmap.isRecycled) bitmap.recycle()
+                val frame = bitmap
+                bitmap = null
+                hudOwnsBitmap = true
+                hudProcessor.process(frame) {
                     processing.set(false)
                 }
                 return
             }
 
-            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            val draftBitmap = bitmap
+            recognizer.process(InputImage.fromBitmap(draftBitmap, 0))
                 .addOnSuccessListener { result ->
                     result.textBlocks.forEach { block ->
                         block.lines.forEach { line ->
@@ -173,12 +182,12 @@ class CaptureService : Service() {
                                 normalized == name.lowercase() || normalized.contains(name.lowercase())
                             }
                             if (index >= 0 && index < heroIds.size && detected.add(heroIds[index])) {
-                                val centerX = line.boundingBox?.centerX() ?: bitmap.width / 2
-                                val side = if (centerX < bitmap.width / 2) "ALLY" else "ENEMY"
+                                val centerX = line.boundingBox?.centerX() ?: draftBitmap.width / 2
+                                val detectedSide = if (centerX < draftBitmap.width / 2) "ALLY" else "ENEMY"
                                 val event = Intent(ACTION_HERO_DETECTED).setPackage(packageName)
                                     .putExtra("hero_id", heroIds[index])
                                     .putExtra("hero_name", heroNames[index])
-                                    .putExtra("side", side)
+                                    .putExtra("side", detectedSide)
                                 sendBroadcast(event)
                             }
                         }
@@ -186,13 +195,18 @@ class CaptureService : Service() {
                 }
                 .addOnFailureListener { broadcastStatus("SCAN OCR ERROR • " + (it.message ?: "TRY AGAIN")) }
                 .addOnCompleteListener {
-                    bitmap.recycle()
+                    if (!draftBitmap.isRecycled) runCatching { draftBitmap.recycle() }
                     processing.set(false)
                 }
+            asyncOwnsBitmap = true
+            bitmap = null
         } catch (error: Exception) {
-            image.close()
-            processing.set(false)
             broadcastStatus("FRAME ERROR • " + (error.message ?: "UNKNOWN"))
+        } finally {
+            runCatching { image.close() }
+            padded?.let { if (!it.isRecycled) runCatching { it.recycle() } }
+            bitmap?.let { if (!it.isRecycled) runCatching { it.recycle() } }
+            if (!asyncOwnsBitmap && !hudOwnsBitmap) processing.set(false)
         }
     }
 
