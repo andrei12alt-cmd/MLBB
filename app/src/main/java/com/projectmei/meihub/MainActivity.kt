@@ -126,12 +126,12 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             val suggestions = analysis.recommendations.take(3).mapIndexed { index, rec ->
                 "${index + 1}. ${rec.hero.name} • ${rec.explanation}"
             }.joinToString("\n")
-            val body = "${analysis.advantagePercent}% estimated advantage\nTOP COUNTERS\n" +
+            val body = "$selectedLane • ${analysis.advantagePercent}% draft advantage\nBEST PICKS FOR $selectedLane\n" +
                 if (suggestions.isBlank()) "Add heroes in MeiHub to see suggestions." else suggestions
             context.startService(
                 Intent(context, FloatingWindowService::class.java)
                     .setAction(FloatingWindowService.ACTION_UPDATE)
-                    .putExtra(FloatingWindowService.EXTRA_TITLE, "MEIHUB • LIVE DRAFT")
+                    .putExtra(FloatingWindowService.EXTRA_TITLE, "MEIHUB • $selectedLane")
                     .putExtra(FloatingWindowService.EXTRA_BODY, body)
             )
         }
