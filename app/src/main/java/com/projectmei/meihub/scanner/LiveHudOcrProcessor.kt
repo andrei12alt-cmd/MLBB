@@ -19,20 +19,21 @@ class LiveHudOcrProcessor(
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private var closed = false
 
-    fun process(frame: Bitmap, nowMs: Long = android.os.SystemClock.elapsedRealtime()) {
-        if (closed) return
+    fun process(frame: Bitmap, nowMs: Long = android.os.SystemClock.elapsedRealtime(), onComplete: () -> Unit = {}) {
+        if (closed) { onComplete(); return }
+        val ownedFrame = Bitmap.createBitmap(frame)
         val due = engine.dueRegions(nowMs)
         val regions = due.toList()
-        processNext(frame, regions, 0, nowMs)
+        processNext(ownedFrame, regions, 0, nowMs, onComplete)
     }
 
-    private fun processNext(frame: Bitmap, regions: List<ScanRegion>, index: Int, nowMs: Long) {
-        if (closed || index >= regions.size) return
+    private fun processNext(frame: Bitmap, regions: List<ScanRegion>, index: Int, nowMs: Long, onComplete: () -> Unit) {
+        if (closed || index >= regions.size) { frame.recycle(); onComplete(); return }
         val region = regions[index]
         val crop = try {
             MlbbHudRegions.crop(frame, region)
         } catch (_: Exception) {
-            processNext(frame, regions, index + 1, nowMs)
+            processNext(frame, regions, index + 1, nowMs, onComplete)
             return
         }
         val fingerprint = try {
