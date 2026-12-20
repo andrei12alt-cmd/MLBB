@@ -24,7 +24,8 @@ class LiveHudOcrProcessor(
 
     fun process(frame: Bitmap, nowMs: Long = android.os.SystemClock.elapsedRealtime(), onComplete: () -> Unit = {}) {
         if (closed) { onComplete(); return }
-        val ownedFrame = Bitmap.createBitmap(frame)
+        // The caller transfers frame ownership and recycles it in onComplete.
+        val ownedFrame = frame
         val due = engine.dueRegions(nowMs)
         val regions = due.toList()
         processNext(ownedFrame, regions, 0, nowMs, onComplete)
@@ -54,14 +55,21 @@ class LiveHudOcrProcessor(
         }
 
         if (region == ScanRegion.MINIMAP) {
-            // The consumer may run lightweight image processing on this crop.
-            onMinimapChanged(Bitmap.createBitmap(crop))
+            // The callback owns its copy; always recycle it even if CV fails.
+            val minimapCopy = Bitmap.createBitmap(crop)
             crop.recycle()
-            processNext(frame, regions, index + 1, nowMs, onComplete)
+            try {
+                onMinimapChanged(minimapCopy)
+            } catch (_: Exception) {
+                if (!minimapCopy.isRecycled) minimapCopy.recycle()
+            } finally {
+                processNext(frame, regions, index + 1, nowMs, onComplete)
+            }
             return
         }
 
-        recognizer.process(InputImage.fromBitmap(crop, 0))
+        try {
+            recognizer.process(InputImage.fromBitmap(crop, 0))
             .addOnSuccessListener { result ->
                 val text = result.text
                 val readings = when (region) {
@@ -79,12 +87,16 @@ class LiveHudOcrProcessor(
                     }
                     ScanRegion.MINIMAP -> MatchReadings()
                 }
-                onReadings(engine.accept(readings))
+                runCatching { onReadings(engine.accept(readings)) }
             }
             .addOnCompleteListener {
                 crop.recycle()
                 processNext(frame, regions, index + 1, nowMs, onComplete)
             }
+        } catch (_: Exception) {
+            crop.recycle()
+            processNext(frame, regions, index + 1, nowMs, onComplete)
+        }
     }
 
     fun close() {
