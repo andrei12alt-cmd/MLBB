@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
 class CaptureService : Service() {
@@ -164,11 +165,26 @@ class CaptureService : Service() {
             val buffer = plane.buffer
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
-            require(pixelStride > 0 && rowStride > 0) { "INVALID IMAGE STRIDE" }
+            require(pixelStride == 4 && rowStride >= image.width * pixelStride &&
+                rowStride % pixelStride == 0
+            ) { "UNSUPPORTED IMAGE STRIDE" }
             val paddedWidth = rowStride / pixelStride
             padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+            // ImageReader may omit unused padding bytes after the final row.
+            // Copy row-by-row into a zero-padded buffer to avoid BufferUnderflow.
+            val paddedBytes = ByteArray(rowStride * image.height)
             buffer.rewind()
-            padded.copyPixelsFromBuffer(buffer)
+            val rowBytes = image.width * pixelStride
+            for (row in 0 until image.height) {
+                val available = buffer.remaining().coerceAtMost(rowBytes)
+                if (available <= 0) break
+                buffer.get(paddedBytes, row * rowStride, available)
+                val rowPadding = (rowStride - rowBytes).coerceAtLeast(0)
+                if (rowPadding > 0 && buffer.remaining() >= rowPadding) {
+                    buffer.position(buffer.position() + rowPadding)
+                }
+            }
+            padded.copyPixelsFromBuffer(ByteBuffer.wrap(paddedBytes))
             bitmap = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
             padded.recycle()
             padded = null
