@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +42,7 @@ import com.teahack.mlbb.database.AppDatabase
 import com.teahack.mlbb.repository.HeroRepository
 import com.teahack.mlbb.analysis.DraftAnalyzer
 import com.teahack.mlbb.scanner.CaptureService
+import com.teahack.mlbb.FloatingWindowService
 import kotlinx.coroutines.launch
 
 private val Black = Color(0xFF050B08)
@@ -70,6 +73,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
     var side by remember { mutableStateOf("ALLY") }
     var showPicker by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("OFFLINE • LOCAL ANALYSIS") }
+    var floatingEnabled by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<Pair<List<Hero?>,List<Hero?>>?>(null) }
     LaunchedEffect(Unit) {
         repository.seedIfEmpty()
@@ -108,6 +112,22 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
 
     val analysis = remember(ally, enemy, heroes) {
         DraftAnalyzer.analyze(ally.filterNotNull(), enemy.filterNotNull(), heroes)
+    }
+
+    LaunchedEffect(floatingEnabled, analysis) {
+        if (floatingEnabled) {
+            val suggestions = analysis.recommendations.take(3).mapIndexed { index, rec ->
+                "${index + 1}. ${rec.hero.name} • ${rec.explanation}"
+            }.joinToString("\n")
+            val body = "${analysis.advantagePercent}% estimated advantage\nTOP COUNTERS\n" +
+                if (suggestions.isBlank()) "Add heroes in MeiHub to see suggestions." else suggestions
+            context.startService(
+                Intent(context, FloatingWindowService::class.java)
+                    .setAction(FloatingWindowService.ACTION_UPDATE)
+                    .putExtra(FloatingWindowService.EXTRA_TITLE, "MEIHUB • LIVE DRAFT")
+                    .putExtra(FloatingWindowService.EXTRA_BODY, body)
+            )
+        }
     }
     val projectionManager = remember { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -170,6 +190,23 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             Button(onClick={ captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }, modifier=Modifier.weight(1f)) { Text("START SCAN") }
             OutlinedButton(onClick={ context.stopService(Intent(context, CaptureService::class.java)); status="SCANNER STOPPED" }, modifier=Modifier.weight(1f)) { Text("STOP SCAN") }
         }
+        Button(
+            onClick = {
+                if (floatingEnabled) {
+                    context.stopService(Intent(context, FloatingWindowService::class.java))
+                    floatingEnabled = false
+                } else if (Settings.canDrawOverlays(context)) {
+                    floatingEnabled = true
+                } else {
+                    status = "ALLOW DISPLAY OVER OTHER APPS, THEN TAP FLOATING WINDOW AGAIN"
+                    context.startActivity(
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = if (floatingEnabled) EnemyRed else Neon, contentColor = Black)
+        ) { Text(if (floatingEnabled) "HIDE FLOATING WINDOW" else "ENABLE FLOATING SUGGESTIONS") }
     }
     if (showPicker) {
         val roleOptions = listOf("ALL", "Tank", "Fighter", "Assassin", "Mage", "Marksman", "Support")
