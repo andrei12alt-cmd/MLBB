@@ -141,7 +141,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             status = "CAPTURE PERMISSION GRANTED • STARTING SCANNER"
         } else status = "SCREEN CAPTURE PERMISSION DENIED"
     }
-    Column(Modifier.fillMaxSize().background(Black).padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("MEIHUB // MLBB DRAFT ANALYZER", color=Neon, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Black)
         Text(status, color=Neon, style=MaterialTheme.typography.labelSmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -173,7 +173,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
                 Text("${rec.score}", color=Neon, fontWeight=FontWeight.Bold)
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(4.dp))
         Button(
             onClick = {
                 scope.launch {
