@@ -17,22 +17,28 @@ class LiveHudOcrProcessor(
     private val onMinimapChanged: (Bitmap) -> Unit = {}
 ) {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    private var closed = false
+    @Volatile private var closed = false
 
     fun shouldProcessFrame(nowMs: Long = android.os.SystemClock.elapsedRealtime()): Boolean =
         !closed && engine.dueRegions(nowMs).isNotEmpty()
 
     fun process(frame: Bitmap, nowMs: Long = android.os.SystemClock.elapsedRealtime(), onComplete: () -> Unit = {}) {
-        if (closed) { onComplete(); return }
-        // The caller transfers frame ownership and recycles it in onComplete.
-        val ownedFrame = frame
+        if (closed) {
+            if (!frame.isRecycled) frame.recycle()
+            onComplete()
+            return
+        }
+        // The caller transfers frame ownership; this processor always releases it.
         val due = engine.dueRegions(nowMs)
-        val regions = due.toList()
-        processNext(ownedFrame, regions, 0, nowMs, onComplete)
+        processNext(frame, due.toList(), 0, nowMs, onComplete)
     }
 
     private fun processNext(frame: Bitmap, regions: List<ScanRegion>, index: Int, nowMs: Long, onComplete: () -> Unit) {
-        if (closed || index >= regions.size) { frame.recycle(); onComplete(); return }
+        if (closed || index >= regions.size) {
+            if (!frame.isRecycled) frame.recycle()
+            onComplete()
+            return
+        }
         val region = regions[index]
         val crop = try {
             MlbbHudRegions.crop(frame, region)
@@ -55,13 +61,13 @@ class LiveHudOcrProcessor(
         }
 
         if (region == ScanRegion.MINIMAP) {
-            // The callback owns its copy; always recycle it even if CV fails.
             val minimapCopy = Bitmap.createBitmap(crop)
             crop.recycle()
             try {
                 onMinimapChanged(minimapCopy)
             } catch (_: Exception) {
                 if (!minimapCopy.isRecycled) minimapCopy.recycle()
+                engine.invalidateFingerprint(region)
             } finally {
                 processNext(frame, regions, index + 1, nowMs, onComplete)
             }
@@ -70,31 +76,36 @@ class LiveHudOcrProcessor(
 
         try {
             recognizer.process(InputImage.fromBitmap(crop, 0))
-            .addOnSuccessListener { result ->
-                val text = result.text
-                val readings = when (region) {
-                    ScanRegion.MATCH_TIMER -> MatchReadings(
-                        timerSeconds = HudTextParser.timerSeconds(text)
-                    )
-                    ScanRegion.KDA_AND_GOLD -> {
-                        val kda = HudTextParser.kda(text)
-                        MatchReadings(
-                            kills = kda?.first,
-                            deaths = kda?.second,
-                            assists = kda?.third,
-                            gold = HudTextParser.goldAmount(text)
+                .addOnSuccessListener { result ->
+                    val text = result.text
+                    val readings = when (region) {
+                        ScanRegion.MATCH_TIMER -> MatchReadings(
+                            timerSeconds = HudTextParser.timerSeconds(text)
                         )
+                        ScanRegion.KDA_AND_GOLD -> {
+                            val kda = HudTextParser.kda(text)
+                            MatchReadings(
+                                kills = kda?.first,
+                                deaths = kda?.second,
+                                assists = kda?.third,
+                                gold = HudTextParser.goldAmount(text)
+                            )
+                        }
+                        ScanRegion.MINIMAP -> MatchReadings()
                     }
-                    ScanRegion.MINIMAP -> MatchReadings()
+                    runCatching { onReadings(engine.accept(readings)) }
                 }
-                runCatching { onReadings(engine.accept(readings)) }
-            }
-            .addOnCompleteListener {
-                crop.recycle()
-                processNext(frame, regions, index + 1, nowMs, onComplete)
-            }
+                .addOnFailureListener {
+                    // Do not permanently cache a fingerprint for a failed OCR pass.
+                    engine.invalidateFingerprint(region)
+                }
+                .addOnCompleteListener {
+                    if (!crop.isRecycled) crop.recycle()
+                    processNext(frame, regions, index + 1, nowMs, onComplete)
+                }
         } catch (_: Exception) {
-            crop.recycle()
+            if (!crop.isRecycled) crop.recycle()
+            engine.invalidateFingerprint(region)
             processNext(frame, regions, index + 1, nowMs, onComplete)
         }
     }
