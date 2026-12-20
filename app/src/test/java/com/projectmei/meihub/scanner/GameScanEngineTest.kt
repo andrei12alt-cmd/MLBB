@@ -69,6 +69,17 @@ class GameScanEngineTest {
     }
 
     @Test
+    fun staleMinimapSightingsDoNotReuseEnemyIdentity() {
+        val tracker = MinimapEnemyTracker(matchRadius = .15f, maxMatchAgeMs = 1_000L)
+        val first = tracker.update(listOf(MinimapPoint(.2f, .3f)), 1_000L)
+        val later = tracker.update(listOf(MinimapPoint(.21f, .31f)), 3_000L)
+
+        assertTrue(first.sightings.isNotEmpty())
+        assertEquals(1, later.visibleEnemyCount)
+        assertFalse(first.sightings.first().id == later.sightings.first().id)
+    }
+
+    @Test
     fun hudParserReadsTimerKdaAndGold() {
         assertEquals(754, HudTextParser.timerSeconds("12:34"))
         assertEquals(Triple(7, 2, 9), HudTextParser.kda("7 / 2 / 9"))
