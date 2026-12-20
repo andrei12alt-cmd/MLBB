@@ -80,6 +80,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
     var requestedScanMode by remember { mutableStateOf("DRAFT") }
     var floatingEnabled by remember { mutableStateOf(false) }
     var floatingServiceStarted by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf("HOME") }
     var undo by remember { mutableStateOf<Pair<List<Hero?>,List<Hero?>>?>(null) }
     LaunchedEffect(Unit) {
         repository.seedIfEmpty()
@@ -173,7 +174,29 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             captureLauncher.launch(projectionManager.createScreenCaptureIntent())
         }
     }
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF11141C), Black))).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            .background(Color(0xFF171A22), RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0xFF51452B), RoundedCornerShape(18.dp))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        listOf("HOME", "AI COACH").forEach { tab ->
+            val selected = activeTab == tab
+            Box(
+                Modifier.weight(1f)
+                    .background(if (selected) Neon else Color.Transparent, RoundedCornerShape(13.dp))
+                    .clickable { activeTab = tab }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(tab, color = if (selected) Black else Muted, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    if (activeTab == "HOME") {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF11141C), Black))).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Column(
             Modifier.fillMaxWidth()
                 .background(Brush.linearGradient(listOf(Color(0xFF29251D), Color(0xFF171A22))), RoundedCornerShape(22.dp))
@@ -260,6 +283,81 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = if (floatingEnabled) EnemyRed else Neon, contentColor = Black)
         ) { Text(if (floatingEnabled) "HIDE FLOATING WINDOW" else "ENABLE FLOATING SUGGESTIONS") }
+    }
+    } else {
+        Column(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF11141C), Black)))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF29251D), Color(0xFF171A22))), RoundedCornerShape(22.dp))
+                    .border(1.dp, Color(0xFF51452B), RoundedCornerShape(22.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("AI COACH", color = Neon, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                Text("LIVE GAMEPLAY COMPANION", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("Uses information visible on your screen. Start the HUD scanner to provide live game context.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Card(
+                Modifier.fillMaxWidth().border(1.dp, Color(0xFF51452B), RoundedCornerShape(18.dp)),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = DarkGreen)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SCANNER CONNECTION", color = Neon, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    Text("The coach can only interpret details that the scanner can read reliably.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { requestCapture("HUD") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("START LIVE HUD SCANNER")
+                    }
+                    OutlinedButton(
+                        onClick = { context.stopService(Intent(context, CaptureService::class.java)); status = "SCANNER STOPPED" },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("STOP SCANNER") }
+                }
+            }
+            Text("COACHING CHECKLIST", color = Neon, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            listOf(
+                "Check the minimap before moving into an unwarded area.",
+                "Avoid starting major objectives when nearby enemies are unaccounted for.",
+                "Compare team gold and item timings before forcing a fight.",
+                "After winning a fight, look for a safe objective or turret rather than chasing."
+            ).forEachIndexed { index, tip ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(DarkGreen, RoundedCornerShape(14.dp))
+                        .border(1.dp, Color(0xFF292E39), RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("0${index + 1}", color = Neon, fontWeight = FontWeight.Black)
+                    Text(tip, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text("These are general reminders, not live AI judgments. Live recommendations will depend on reliable scanner readings.", color = Muted, style = MaterialTheme.typography.labelSmall)
+            Button(
+                onClick = {
+                    if (floatingEnabled) {
+                        context.stopService(Intent(context, FloatingWindowService::class.java))
+                        floatingServiceStarted = false
+                        floatingEnabled = false
+                    } else if (Settings.canDrawOverlays(context)) {
+                        floatingEnabled = true
+                    } else {
+                        status = "ALLOW DISPLAY OVER OTHER APPS, THEN RETURN HERE"
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = if (floatingEnabled) EnemyRed else Neon, contentColor = Black)
+            ) { Text(if (floatingEnabled) "DISABLE FLOATING ASSISTANT" else "ENABLE FLOATING ASSISTANT") }
+        }
     }
     if (showPicker) {
         val roleOptions = listOf("ALL", "Tank", "Fighter", "Assassin", "Mage", "Marksman", "Support")
