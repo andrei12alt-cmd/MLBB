@@ -5,8 +5,8 @@ import android.graphics.Rect
 
 /**
  * Maps MLBB HUD regions from normalized coordinates, so the scanner works across
- * phone resolutions and aspect ratios. Coordinates are intentionally isolated
- * here and can be calibrated from device screenshots without changing OCR logic.
+ * phone resolutions and aspect ratios. Coordinates are calibrated against the
+ * supplied 2364x1080 landscape gameplay recording and still need device validation.
  */
 data class NormalizedScanRect(
     val left: Float,
@@ -26,12 +26,12 @@ data class NormalizedScanRect(
 }
 
 object MlbbHudRegions {
-    // Standard landscape HUD starting points; these remain configurable for
-    // alternate HUD layouts and should be calibrated on-device.
+    // Tight landscape HUD bounds calibrated from the supplied gameplay recording.
+    // Keep these isolated so alternate HUD layouts can be tuned without changing OCR.
     val bounds = mapOf(
-        ScanRegion.MINIMAP to NormalizedScanRect(0.00f, 0.00f, 0.25f, 0.43f),
-        ScanRegion.MATCH_TIMER to NormalizedScanRect(0.38f, 0.00f, 0.62f, 0.15f),
-        ScanRegion.KDA_AND_GOLD to NormalizedScanRect(0.62f, 0.00f, 1.00f, 0.22f)
+        ScanRegion.MINIMAP to NormalizedScanRect(0.00f, 0.00f, 0.15f, 0.31f),
+        ScanRegion.MATCH_TIMER to NormalizedScanRect(0.43f, 0.00f, 0.57f, 0.09f),
+        ScanRegion.KDA_AND_GOLD to NormalizedScanRect(0.82f, 0.00f, 1.00f, 0.10f)
     )
 
     fun crop(frame: Bitmap, region: ScanRegion): Bitmap {
