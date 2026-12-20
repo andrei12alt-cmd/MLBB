@@ -12,7 +12,10 @@ class DraftPickDetectorTest {
     fun rejectsRosterAndCenterPreviewText() {
         val detector = DraftPickDetector()
         val result = detector.observe(
-            listOf(DraftOcrLine("Tigreal", 430, 650, 570, 690)),
+            listOf(
+                DraftOcrLine("Pick Phase", 450, 20, 550, 50),
+                DraftOcrLine("Tigreal", 430, 650, 570, 690)
+            ),
             listOf(hero), 1000, 1000, 1_000L
         )
         assertTrue(result.isEmpty())
@@ -22,28 +25,89 @@ class DraftPickDetectorTest {
     fun requiresStableExactHeroNameInsideTeamPickArea() {
         val detector = DraftPickDetector()
         val line = DraftOcrLine("Tigreal", 20, 380, 180, 420)
-        assertTrue(detector.observe(listOf(line), listOf(hero), 1000, 1000, 1_000L).isEmpty())
-        val confirmed = detector.observe(listOf(line), listOf(hero), 1000, 1000, 1_500L)
+        val frame = listOf(DraftOcrLine("Pick Phase", 450, 20, 550, 50), line)
+        assertTrue(detector.observe(frame, listOf(hero), 1000, 1000, 1_000L).isEmpty())
+        val confirmed = detector.observe(frame, listOf(hero), 1000, 1000, 1_500L)
         assertEquals(1, confirmed.size)
         assertEquals("ALLY", confirmed.single().side)
         assertEquals("tigreal", confirmed.single().hero.id)
+        assertEquals(1, confirmed.single().slot)
     }
 
     @Test
     fun doesNotAcceptHeroNameEmbeddedInOtherText() {
         val detector = DraftPickDetector()
-        val line = DraftOcrLine("Tigreal selected", 20, 380, 180, 420)
-        detector.observe(listOf(line), listOf(hero), 1000, 1000, 1_000L)
-        assertTrue(detector.observe(listOf(line), listOf(hero), 1000, 1000, 2_000L).isEmpty())
+        val frame = listOf(
+            DraftOcrLine("Pick Phase", 450, 20, 550, 50),
+            DraftOcrLine("Tigreal selected", 20, 380, 180, 420)
+        )
+        detector.observe(frame, listOf(hero), 1000, 1000, 1_000L)
+        assertTrue(detector.observe(frame, listOf(hero), 1000, 1000, 2_000L).isEmpty())
     }
 
     @Test
     fun confirmsEnemyTopStripPickAndEmitsOnlyOnce() {
         val detector = DraftPickDetector()
         val line = DraftOcrLine("Tigreal", 820, 100, 950, 140)
-        detector.observe(listOf(line), listOf(hero), 1000, 1000, 1_000L)
-        val confirmed = detector.observe(listOf(line), listOf(hero), 1000, 1000, 1_500L)
+        val frame = listOf(DraftOcrLine("Pick Phase", 450, 20, 550, 50), line)
+        detector.observe(frame, listOf(hero), 1000, 1000, 1_000L)
+        val confirmed = detector.observe(frame, listOf(hero), 1000, 1000, 1_500L)
         assertEquals("ENEMY", confirmed.single().side)
-        assertTrue(detector.observe(listOf(line), listOf(hero), 1000, 1000, 2_000L).isEmpty())
+        assertEquals(3, confirmed.single().slot)
+        assertTrue(detector.observe(frame, listOf(hero), 1000, 1000, 2_000L).isEmpty())
+    }
+
+    @Test
+    fun neverRegistersHeroNamesDuringBanOrUnknownPhase() {
+        val detector = DraftPickDetector()
+        val heroLine = DraftOcrLine("Tigreal", 20, 380, 180, 420)
+        val banFrame = listOf(DraftOcrLine("Ban Phase", 450, 20, 550, 50), heroLine)
+
+        assertEquals(DraftPhase.BAN, detector.detectPhase(banFrame))
+        assertTrue(detector.observe(banFrame, listOf(hero), 1000, 1000, 1_000L).isEmpty())
+        assertEquals(DraftPhase.UNKNOWN, detector.detectPhase(listOf(heroLine)))
+        assertTrue(detector.observe(listOf(heroLine), listOf(hero), 1000, 1000, 2_000L).isEmpty())
+    }
+
+    @Test
+    fun missingCandidateOrPhaseChangeResetsTemporalConfirmation() {
+        val detector = DraftPickDetector()
+        val phase = DraftOcrLine("Pick Phase", 450, 20, 550, 50)
+        val heroLine = DraftOcrLine("Tigreal", 20, 380, 180, 420)
+        val visible = listOf(phase, heroLine)
+
+        assertTrue(detector.observe(visible, listOf(hero), 1000, 1000, 1_000L).isEmpty())
+        assertTrue(detector.observe(listOf(phase), listOf(hero), 1000, 1000, 1_500L).isEmpty())
+        assertTrue(detector.observe(visible, listOf(hero), 1000, 1000, 2_000L).isEmpty())
+        assertTrue(detector.observe(visible, listOf(hero), 1000, 1000, 2_449L).isEmpty())
+        assertEquals(1, detector.observe(visible, listOf(hero), 1000, 1000, 2_450L).size)
+    }
+
+    @Test
+    fun longOcrGapRestartsCandidateConfirmation() {
+        val detector = DraftPickDetector()
+        val frame = listOf(
+            DraftOcrLine("Pick Phase", 450, 20, 550, 50),
+            DraftOcrLine("Tigreal", 20, 380, 180, 420)
+        )
+
+        assertTrue(detector.observe(frame, listOf(hero), 1000, 1000, 1_000L).isEmpty())
+        assertTrue(detector.observe(frame, listOf(hero), 1000, 1000, 4_000L).isEmpty())
+        assertTrue(detector.observe(frame, listOf(hero), 1000, 1000, 4_449L).isEmpty())
+        assertEquals(1, detector.observe(frame, listOf(hero), 1000, 1000, 4_450L).size)
+    }
+
+    @Test
+    fun banPhaseTakesPrecedenceWhenPhaseLabelsConflict() {
+        val detector = DraftPickDetector()
+        assertEquals(
+            DraftPhase.BAN,
+            detector.detectPhase(
+                listOf(
+                    DraftOcrLine("Pick Phase", 450, 20, 550, 50),
+                    DraftOcrLine("Ban Phase", 450, 60, 550, 90)
+                )
+            )
+        )
     }
 }

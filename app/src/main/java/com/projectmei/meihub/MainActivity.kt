@@ -1,10 +1,12 @@
 package com.projectmei.meihub
 
 import android.app.Activity
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -77,6 +79,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
     var status by remember { mutableStateOf("OFFLINE • LOCAL ANALYSIS") }
     var requestedScanMode by remember { mutableStateOf("DRAFT") }
     var floatingEnabled by remember { mutableStateOf(false) }
+    var floatingServiceStarted by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<Pair<List<Hero?>,List<Hero?>>?>(null) }
     LaunchedEffect(Unit) {
         repository.seedIfEmpty()
@@ -120,19 +123,22 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         DraftAnalyzer.analyze(ally.filterNotNull(), enemy.filterNotNull(), heroes)
     }
 
-    LaunchedEffect(floatingEnabled, analysis) {
+    LaunchedEffect(floatingEnabled, floatingServiceStarted, analysis, status) {
         if (floatingEnabled) {
             val suggestions = analysis.recommendations.take(3).mapIndexed { index, rec ->
                 "${index + 1}. ${rec.hero.name} • ${rec.explanation}"
             }.joinToString("\n")
-            val body = "${analysis.advantagePercent}% estimated advantage\nTOP COUNTERS\n" +
+            val body = "SCANNER • $status\n${analysis.advantagePercent}% estimated advantage\nTOP COUNTERS\n" +
                 if (suggestions.isBlank()) "Add heroes in MeiHub to see suggestions." else suggestions
-            context.startService(
-                Intent(context, FloatingWindowService::class.java)
-                    .setAction(FloatingWindowService.ACTION_UPDATE)
-                    .putExtra(FloatingWindowService.EXTRA_TITLE, "MEIHUB • LIVE DRAFT")
-                    .putExtra(FloatingWindowService.EXTRA_BODY, body)
-            )
+            val update = Intent(FloatingWindowService.ACTION_UPDATE)
+                .setPackage(context.packageName)
+                .putExtra(FloatingWindowService.EXTRA_TITLE, "MEIHUB • LIVE DRAFT")
+                .putExtra(FloatingWindowService.EXTRA_BODY, body)
+            if (floatingServiceStarted) context.sendBroadcast(update)
+            else {
+                context.startService(update.setClass(context, FloatingWindowService::class.java))
+                floatingServiceStarted = true
+            }
         }
     }
     val projectionManager = remember { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager }
@@ -150,6 +156,23 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             status = "CAPTURE PERMISSION GRANTED • STARTING SCANNER"
         } else status = "SCREEN CAPTURE PERMISSION DENIED"
     }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+    }
+    val requestCapture: (String) -> Unit = { mode ->
+        context.stopService(Intent(context, CaptureService::class.java))
+        requestedScanMode = mode
+        status = if (mode == "DRAFT") "PREPARING DRAFT SCANNER…" else "PREPARING LIVE HUD SCANNER…"
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+        }
+    }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF11141C), Black))).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Column(
             Modifier.fillMaxWidth()
@@ -160,6 +183,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         ) {
             Text("MEIHUB", color=Neon, style=MaterialTheme.typography.headlineMedium, fontWeight=FontWeight.Black)
             Text("MLBB DRAFT COMPANION", color=Color.White, style=MaterialTheme.typography.labelLarge, fontWeight=FontWeight.Bold)
+            Text("SCANNER STATUS", color=Neon, style=MaterialTheme.typography.labelSmall, fontWeight=FontWeight.Bold)
             Text(status, color=Muted, style=MaterialTheme.typography.labelSmall)
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -210,11 +234,11 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
         ) { Text("↻ SYNC HERO DATA ONLINE") }
         Text("Source: MLBBDex / Mobile Legends Wiki • CC BY-SA • cached locally", color=Color.LightGray, style=MaterialTheme.typography.labelSmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={ context.stopService(Intent(context, CaptureService::class.java)); requestedScanMode = "DRAFT"; status = "PREPARING DRAFT SCANNER…"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) }, modifier=Modifier.weight(1f)) { Text("DRAFT SCAN") }
+            Button(onClick={ requestCapture("DRAFT") }, modifier=Modifier.weight(1f)) { Text("DRAFT SCAN") }
             OutlinedButton(onClick={ context.stopService(Intent(context, CaptureService::class.java)); status="SCANNER STOPPED" }, modifier=Modifier.weight(1f)) { Text("STOP SCAN") }
         }
         Button(
-            onClick = { context.stopService(Intent(context, CaptureService::class.java)); requestedScanMode = "HUD"; status = "PREPARING LIVE HUD SCANNER…"; captureLauncher.launch(projectionManager.createScreenCaptureIntent()) },
+            onClick = { requestCapture("HUD") },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Black)
         ) { Text("START LIVE HUD SCANNER") }
@@ -222,6 +246,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             onClick = {
                 if (floatingEnabled) {
                     context.stopService(Intent(context, FloatingWindowService::class.java))
+                    floatingServiceStarted = false
                     floatingEnabled = false
                 } else if (Settings.canDrawOverlays(context)) {
                     floatingEnabled = true

@@ -64,6 +64,7 @@ class CaptureService : Service() {
     private val hudProcessor by hudProcessorDelegate
     private val processing = AtomicBoolean(false)
     private val draftPickDetector = DraftPickDetector()
+    private var lastDraftPhase: DraftPhase? = null
     private var heroIds: List<String> = emptyList()
     private var heroNames: List<String> = emptyList()
     private var scanMode: String = "DRAFT"
@@ -82,9 +83,15 @@ class CaptureService : Service() {
             .setContentTitle("MeiHub screen scanner active")
             .setContentText("Reading the shared game screen on this device.")
             .setOngoing(true).build()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(42, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else startForeground(42, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(42, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else startForeground(42, notification)
+        } catch (error: Exception) {
+            broadcastStatus("SCANNER START ERROR • " + (error.message ?: "FOREGROUND PERMISSION REQUIRED"))
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         if (projection != null) {
             val requestedMode = intent?.getStringExtra("scan_mode") ?: "DRAFT"
@@ -97,7 +104,10 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         scanMode = intent?.getStringExtra("scan_mode") ?: "DRAFT"
-        if (scanMode == "DRAFT") draftPickDetector.reset()
+        if (scanMode == "DRAFT") {
+            draftPickDetector.reset()
+            lastDraftPhase = null
+        }
         heroIds = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_ids") ?: emptyList() else emptyList()
         heroNames = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_names") ?: emptyList() else emptyList()
         val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
@@ -215,6 +225,17 @@ class CaptureService : Service() {
                             DraftOcrLine(line.text, bounds.left, bounds.top, bounds.right, bounds.bottom)
                         }
                     }
+                    val phase = draftPickDetector.detectPhase(ocrLines)
+                    if (phase != lastDraftPhase) {
+                        lastDraftPhase = phase
+                        broadcastStatus(
+                            when (phase) {
+                                DraftPhase.BAN -> "DRAFT BAN PHASE • HERO PICKS PAUSED"
+                                DraftPhase.PICK -> "DRAFT PICK PHASE • CONFIRMING TEAM SLOTS"
+                                DraftPhase.UNKNOWN -> "DRAFT PHASE UNKNOWN • HERO PICKS PAUSED"
+                            }
+                        )
+                    }
                     val heroes = heroIds.indices.mapNotNull { index ->
                         val id = heroIds.getOrNull(index) ?: return@mapNotNull null
                         val name = heroNames.getOrNull(index) ?: return@mapNotNull null
@@ -312,6 +333,7 @@ class CaptureService : Service() {
         worker?.quitSafely()
         worker = null
         handler = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 

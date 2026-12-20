@@ -1,27 +1,45 @@
 package com.projectmei.meihub
 
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 
 class FloatingWindowService : Service() {
     private var windowManager: WindowManager? = null
     private var panel: LinearLayout? = null
     private var details: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    private val updateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val title = intent?.getStringExtra(EXTRA_TITLE) ?: "MEIHUB • LIVE DRAFT"
+            val body = intent?.getStringExtra(EXTRA_BODY) ?: "Open MeiHub to load draft suggestions."
+            showOrUpdate(title, body)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        ContextCompat.registerReceiver(
+            this,
+            updateReceiver,
+            IntentFilter(ACTION_UPDATE),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -42,6 +60,15 @@ class FloatingWindowService : Service() {
 
     private fun showOrUpdate(title: String, body: String) {
         if (panel == null) {
+            if (!Settings.canDrawOverlays(this)) {
+                sendBroadcast(
+                    Intent(CaptureService.ACTION_SCAN_STATUS)
+                        .setPackage(packageName)
+                        .putExtra("status", "FLOATING WINDOW PERMISSION REVOKED")
+                )
+                stopSelf()
+                return
+            }
             val root = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(14, 12, 14, 12)
@@ -116,7 +143,17 @@ class FloatingWindowService : Service() {
                     return false
                 }
             })
-            windowManager?.addView(root, layout)
+            try {
+                windowManager?.addView(root, layout)
+            } catch (error: SecurityException) {
+                sendBroadcast(
+                    Intent(CaptureService.ACTION_SCAN_STATUS)
+                        .setPackage(packageName)
+                        .putExtra("status", "FLOATING WINDOW ERROR • " + (error.message ?: "OVERLAY PERMISSION REQUIRED"))
+                )
+                stopSelf()
+                return
+            }
             panel = root
             details = content
             params = layout
@@ -137,6 +174,7 @@ class FloatingWindowService : Service() {
 
     override fun onDestroy() {
         stopPanel()
+        unregisterReceiver(updateReceiver)
         super.onDestroy()
     }
 
