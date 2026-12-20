@@ -79,6 +79,21 @@ class GameScanEngineTest {
         assertFalse(first.sightings.first().id == later.sightings.first().id)
     }
 
+
+    @Test
+    fun minimapSeparatesVisibleEnemiesFromLastSeenIntel() {
+        val tracker = MinimapEnemyTracker(matchRadius = .15f)
+        val first = tracker.update(listOf(MinimapPoint(.2f, .3f)), 1_000L)
+        val second = tracker.update(emptyList(), 1_500L)
+
+        assertEquals(1, first.visibleEnemyCount)
+        assertEquals(1, first.visibleSightings.size)
+        assertEquals(0, second.visibleEnemyCount)
+        assertTrue(second.visibleSightings.isEmpty())
+        assertEquals(1, second.sightings.size)
+        assertEquals(first.visibleSightings.first().id, second.sightings.first().id)
+    }
+
     @Test
     fun hudParserReadsTimerKdaAndGold() {
         assertEquals(754, HudTextParser.timerSeconds("12:34"))
