@@ -1,4 +1,4 @@
-# TeaHack MLBB Draft Analyzer
+# MeiHub — MLBB Draft Analyzer
 
 Android/Kotlin/Jetpack Compose draft companion with Room persistence, online hero-catalog synchronization, offline heuristic recommendations, manual draft board, and explicit MediaProjection consent entry point.
 
@@ -15,22 +15,22 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 For a signed release, configure a private signing config in `app/build.gradle.kts` or Android Studio's Generate Signed Bundle/APK wizard. Never commit signing keys.
 
+## Features (v3)
+- **Black-and-gold dashboard**: draft board, hero database status, rank selector, draft advantage, role balance, recommendations and matchup answers.
+- **Hero database with offline caching**: the full roster (134 heroes), ranked statistics and measured counters from the MLBBDex public API, cached in Room. A dated snapshot (`app/src/main/assets/seed`, 2026-12-19) is bundled so the app works offline on first launch. **Sync** refreshes everything; counters are fetched at about 3 requests per second with retry and backoff, because the source rate-limits bursts (HTTP 429). A failed sync keeps the existing cache.
+- **Fast hero selection**: search, role and lane filters, a rapid mode that fills the next empty slot and stays open, and duplicate prevention across both teams. Long-press a slot to clear it; undo keeps the last 30 steps.
+- **Smart draft analysis**: measured counter win-rate gaps for the selected rank, a composition fit score (lanes, frontline, crowd control, damage mix), meta win rate and per-enemy matchup answers. Each recommendation shows its score breakdown.
+- **Hero statistics**: win, pick and ban rates, tier, wiki ratings, strong-against and countered-by lists per rank, plus base attributes and skills (downloaded once, then cached).
+- **Automatic screen scanner**: MediaProjection → VirtualDisplay/ImageReader → ML Kit text recognition about every 1.5 s, with fuzzy hero-name matching. Names on the left half of the screen go to your team and names on the right half to the enemy; detections can auto-fill the draft.
+
+## Data honesty
+- Win, pick and ban rates and counters are shown only when the source publishes them. Missing values show as "—" and are never estimated.
+- "Synergy" is a rule-based composition heuristic. The source publishes no measured synergy data.
+- The advantage % is an explainable heuristic, not a validated win probability.
+
 ## Current implementation boundaries
-- The bundled hero catalog is a small seed catalog, not the complete live MLBB roster. Extend it with a verified, versioned catalog before release.
-- Draft scoring is explainable heuristic ranking, not trained/statistically validated win probability.
-- MediaProjection consent and foreground-service lifecycle are scaffolded. A production scanner still needs ImageReader/VirtualDisplay frame acquisition, throttling, and lifecycle testing on supported Android versions.
-- OCR currently recognizes hero names from a supplied Bitmap; connect captured frames and manual image import to this recognizer to enable end-to-end scanning.
-- Portrait URLs are modeled but no copyrighted hero art is bundled. Populate only from assets you have rights to use.
-- Hero matchup/counter data needs validation and regular balance-patch updates.
-
-All screen capture is user-authorized; no game memory, hidden state, credentials, or game modification is accessed.
-
-
-## Online hero-data sync
-The **SYNC HERO DATA ONLINE** action fetches the community MLBB Wiki API at:
-`https://mlbb-wiki-api.vercel.app/api/heroes`
-
-The returned roster is validated, normalized, and atomically cached in Room. After a successful sync, the roster remains available offline. If the endpoint is unavailable or its response changes, the app keeps its previous local catalog. This is an independent community service, not an official Moonton API. The API documents weekly community-wiki updates and requires attribution to the Mobile Legends Wiki under CC BY-SA; see https://mlbbdex.com/en/api-doc and https://mlbbdex.com/en/methodology. Availability and schema can change. Counter/synergy/CC/mobility data is only populated when present in the response; absent values remain neutral defaults.
+- The scanner assumes the standard draft layout (your team on the left, the enemy on the right). It reads hero name text, not portraits, so bans shown only as icons are not detected. It has not yet been tested on a physical device.
+- Portraits and icons load from mlbbdex.com when online (© Moonton); none are bundled.
 
 ## Build APK with GitHub Actions
 A workflow is included at `.github/workflows/android-apk.yml`. Push this project to a GitHub repository, then open **Actions → Build Android APK → Run workflow**. Download the `teahack-mlbb-debug-apk` artifact after the workflow succeeds.
