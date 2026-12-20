@@ -94,13 +94,20 @@ object MinimapEnemyDetector {
 /** Assigns detections to stable IDs using nearest last-seen positions. */
 class MinimapEnemyTracker(
     private val engine: GameScanEngine = GameScanEngine(),
-    private val matchRadius: Float = 0.10f
+    private val matchRadius: Float = 0.10f,
+    private val maxMatchAgeMs: Long = 5_000L,
+    private val retainLastSeenMs: Long = 60_000L
 ) {
     private var nextId = 1
 
     @Synchronized
     fun update(points: List<MinimapPoint>, nowMs: Long): MinimapAnalysis {
-        val previous = engine.enemySnapshot()
+        // Only nearby, recent detections may retain an identity. A marker that
+        // disappears for a long time must not steal an unrelated enemy's ID.
+        engine.pruneEnemySightings(nowMs, retainLastSeenMs)
+        val previous = engine.enemySnapshot().filter {
+            nowMs >= it.lastSeenAtMs && nowMs - it.lastSeenAtMs <= maxMatchAgeMs
+        }
         val usedIds = mutableSetOf<String>()
 
         points.forEach { point ->
