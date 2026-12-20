@@ -176,10 +176,12 @@ class CaptureService : Service() {
             if (scanMode == "HUD") {
                 val frame = requireNotNull(bitmap)
                 bitmap = null
-                hudOwnsBitmap = true
                 hudProcessor.process(frame) {
                     processing.set(false)
                 }
+                // Transfer ownership only after process() accepts the frame.
+                // If it throws synchronously, the finally block still recycles it.
+                hudOwnsBitmap = true
                 return
             }
 
