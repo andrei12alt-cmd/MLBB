@@ -197,7 +197,9 @@ class CaptureService : Service() {
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
+        val activeProjection = projection
         projection = null
+        runCatching { activeProjection?.stop() }
     }
 
     override fun onDestroy() {
