@@ -9,6 +9,9 @@ data class MinimapPoint(val x: Float, val y: Float)
 
 data class MinimapAnalysis(
     val visibleEnemyCount: Int,
+    /** Enemies detected in the current minimap frame only. */
+    val visibleSightings: List<EnemySighting>,
+    /** Current and recent last-seen intel, including enemies no longer visible. */
     val sightings: List<EnemySighting>
 )
 
@@ -110,6 +113,7 @@ class MinimapEnemyTracker(
         }
         val usedIds = mutableSetOf<String>()
 
+        val visibleIds = linkedSetOf<String>()
         points.forEach { point ->
             val nearest = previous
                 .filter { it.id !in usedIds }
@@ -124,9 +128,16 @@ class MinimapEnemyTracker(
 
             val id = nearest?.id ?: "enemy-" + nextId++
             usedIds += id
+            visibleIds += id
             engine.recordEnemySighting(id, point.x, point.y, nowMs)
         }
 
-        return MinimapAnalysis(points.size, engine.enemySnapshot())
+        val allSightings = engine.enemySnapshot()
+        val visibleSightings = allSightings.filter { it.id in visibleIds }
+        return MinimapAnalysis(
+            visibleEnemyCount = visibleSightings.size,
+            visibleSightings = visibleSightings,
+            sightings = allSightings
+        )
     }
 }
