@@ -163,7 +163,7 @@ class CaptureService : Service() {
             padded = null
 
             if (scanMode == "HUD") {
-                val frame = bitmap
+                val frame = requireNotNull(bitmap)
                 bitmap = null
                 hudOwnsBitmap = true
                 hudProcessor.process(frame) {
@@ -172,7 +172,7 @@ class CaptureService : Service() {
                 return
             }
 
-            val draftBitmap = bitmap
+            val draftBitmap = requireNotNull(bitmap)
             recognizer.process(InputImage.fromBitmap(draftBitmap, 0))
                 .addOnSuccessListener { result ->
                     result.textBlocks.forEach { block ->
