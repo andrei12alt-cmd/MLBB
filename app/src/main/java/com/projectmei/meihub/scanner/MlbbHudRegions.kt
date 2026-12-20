@@ -63,7 +63,8 @@ object RegionFingerprint {
 object HudTextParser {
     private val clock = Regex("""(?<!\d)(\d{1,2}):([0-5]\d)(?!\d)""")
     private val kda = Regex("""(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{1,2})(?!\d)""")
-    private val gold = Regex("""(?i)(?:gold\s*)?([0-9][0-9,]{2,})\s*(?:g)?""")
+    private val compactGold = Regex("""(?i)(\d+(?:\.\d+)?)\s*k\b""")
+    private val wholeGold = Regex("""(?i)(?:gold\s*)?((?:\d{1,3}(?:,\d{3})+)|\d{3,})\s*(?:g|gold)?\b""")
 
     fun timerSeconds(text: String): Int? = clock.find(text)?.let {
         it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt()
