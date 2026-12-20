@@ -1,0 +1,90 @@
+package com.projectmei.meihub.scanner
+
+import android.graphics.Bitmap
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+
+/**
+ * In-match HUD processor used by CaptureService. Each HUD region has its own
+ * scan cadence and is OCR'd only when its sampled pixel fingerprint changes.
+ * Minimap image interpretation is deliberately a separate CV step; this class
+ * records minimap changes but does not pretend OCR can identify enemy dots.
+ */
+class LiveHudOcrProcessor(
+    private val engine: GameScanEngine = GameScanEngine(),
+    private val onReadings: (ScanUpdate) -> Unit,
+    private val onMinimapChanged: (Bitmap) -> Unit = {}
+) {
+    private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private var closed = false
+
+    fun process(frame: Bitmap, nowMs: Long = android.os.SystemClock.elapsedRealtime()) {
+        if (closed) return
+        val due = engine.dueRegions(nowMs)
+        val regions = due.toList()
+        processNext(frame, regions, 0, nowMs)
+    }
+
+    private fun processNext(frame: Bitmap, regions: List<ScanRegion>, index: Int, nowMs: Long) {
+        if (closed || index >= regions.size) return
+        val region = regions[index]
+        val crop = try {
+            MlbbHudRegions.crop(frame, region)
+        } catch (_: Exception) {
+            processNext(frame, regions, index + 1, nowMs)
+            return
+        }
+        val fingerprint = try {
+            RegionFingerprint.of(crop)
+        } catch (_: Exception) {
+            crop.recycle()
+            processNext(frame, regions, index + 1, nowMs)
+            return
+        }
+
+        if (!engine.shouldAnalyze(region, fingerprint, nowMs)) {
+            crop.recycle()
+            processNext(frame, regions, index + 1, nowMs)
+            return
+        }
+
+        if (region == ScanRegion.MINIMAP) {
+            // The consumer may run lightweight image processing on this crop.
+            onMinimapChanged(Bitmap.createBitmap(crop))
+            crop.recycle()
+            processNext(frame, regions, index + 1, nowMs)
+            return
+        }
+
+        recognizer.process(InputImage.fromBitmap(crop, 0))
+            .addOnSuccessListener { result ->
+                val text = result.text
+                val readings = when (region) {
+                    ScanRegion.MATCH_TIMER -> MatchReadings(
+                        timerSeconds = HudTextParser.timerSeconds(text)
+                    )
+                    ScanRegion.KDA_AND_GOLD -> {
+                        val kda = HudTextParser.kda(text)
+                        MatchReadings(
+                            kills = kda?.first,
+                            deaths = kda?.second,
+                            assists = kda?.third,
+                            gold = HudTextParser.goldAmount(text)
+                        )
+                    }
+                    ScanRegion.MINIMAP -> MatchReadings()
+                }
+                onReadings(engine.accept(readings))
+            }
+            .addOnCompleteListener {
+                crop.recycle()
+                processNext(frame, regions, index + 1, nowMs)
+            }
+    }
+
+    fun close() {
+        closed = true
+        recognizer.close()
+    }
+}
