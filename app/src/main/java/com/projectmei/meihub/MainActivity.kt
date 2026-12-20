@@ -91,14 +91,17 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
                         val hero = heroes.firstOrNull { it.id == intent.getStringExtra("hero_id") }
                         val detectedSide = intent.getStringExtra("side") ?: "ALLY"
                         if (hero != null) {
-                            if (detectedSide == "ALLY") {
-                                val slot = ally.indexOfFirst { it == null }
-                                if (slot >= 0) ally = ally.toMutableList().also { it[slot] = hero }
-                            } else {
-                                val slot = enemy.indexOfFirst { it == null }
-                                if (slot >= 0) enemy = enemy.toMutableList().also { it[slot] = hero }
+                            val slot = intent.getIntExtra("slot", -1)
+                            val alreadyAdded = (ally + enemy).filterNotNull().any { it.id == hero.id }
+                            if (!alreadyAdded && slot in 0..4) {
+                                if (detectedSide == "ALLY" && ally[slot] == null) {
+                                    ally = ally.toMutableList().also { it[slot] = hero }
+                                    status = "CONFIRMED PICK • ${hero.name} → ALLY SLOT ${slot + 1}"
+                                } else if (detectedSide == "ENEMY" && enemy[slot] == null) {
+                                    enemy = enemy.toMutableList().also { it[slot] = hero }
+                                    status = "CONFIRMED PICK • ${hero.name} → ENEMY SLOT ${slot + 1}"
+                                }
                             }
-                            status = "DETECTED • ${hero.name} → ${detectedSide}"
                         } else status = "DETECTED HERO NOT IN LOCAL DATABASE"
                     }
                     CaptureService.ACTION_SCAN_STATUS -> status = intent.getStringExtra("status") ?: "SCANNER STATUS"
