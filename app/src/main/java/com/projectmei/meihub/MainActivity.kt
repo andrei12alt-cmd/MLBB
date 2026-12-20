@@ -66,6 +66,11 @@ class MainActivity : ComponentActivity() {
 private fun DraftApp(repository: HeroRepository, context: Context) {
     val scope = rememberCoroutineScope()
     var heroes by remember { mutableStateOf(emptyList<Hero>()) }
+    val laneOptions = listOf("EXP Lane", "Gold Lane", "Mid Lane", "Jungle", "Roam")
+    var selectedLane by remember {
+        mutableStateOf(context.getSharedPreferences("meihub_settings", Context.MODE_PRIVATE)
+            .getString("selected_lane", "Mid Lane") ?: "Mid Lane")
+    }
     var ally by remember { mutableStateOf(List<Hero?>(5) { null }) }
     var enemy by remember { mutableStateOf(List<Hero?>(5) { null }) }
     var selecting by remember { mutableStateOf(true) }
@@ -113,7 +118,7 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
     }
 
     val analysis = remember(ally, enemy, heroes) {
-        DraftAnalyzer.analyze(ally.filterNotNull(), enemy.filterNotNull(), heroes)
+        DraftAnalyzer.analyze(ally.filterNotNull(), enemy.filterNotNull(), heroes, selectedLane)
     }
 
     LaunchedEffect(floatingEnabled, analysis) {
@@ -173,13 +178,13 @@ private fun DraftApp(repository: HeroRepository, context: Context) {
             colors=CardDefaults.cardColors(containerColor=DarkGreen)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                Text("DRAFT ADVANTAGE", color=Neon, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.labelLarge)
+                Text("TEAM CHECK", color=Neon, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.labelLarge)
                 Text("${analysis.advantagePercent}%", style=MaterialTheme.typography.displaySmall, color=Color.White, fontWeight=FontWeight.Black)
                 Text("HEURISTIC ESTIMATE", color=Muted, style=MaterialTheme.typography.labelSmall)
                 Text(analysis.summary, color=Color.LightGray, style=MaterialTheme.typography.bodyMedium)
             }
         }
-        Text("TOP COUNTER PICKS", color=Neon, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.titleMedium)
+        Text("BEST PICKS FOR $selectedLane", color=Neon, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.titleMedium)
         analysis.recommendations.forEach { rec ->
             Row(Modifier.fillMaxWidth().background(DarkGreen, RoundedCornerShape(14.dp)).border(1.dp, Color(0xFF292E39), RoundedCornerShape(14.dp)).padding(13.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
