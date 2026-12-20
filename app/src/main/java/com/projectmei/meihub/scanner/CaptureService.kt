@@ -78,7 +78,16 @@ class CaptureService : Service() {
             startForeground(42, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else startForeground(42, notification)
 
-        if (projection != null) return START_NOT_STICKY
+        if (projection != null) {
+            val requestedMode = intent?.getStringExtra("scan_mode") ?: "DRAFT"
+            val message = if (requestedMode == scanMode) {
+                "SCANNER ALREADY ACTIVE • STOP IT BEFORE STARTING A NEW SESSION"
+            } else {
+                "SCAN MODE CHANGE BLOCKED • STOP THE CURRENT SCANNER FIRST"
+            }
+            broadcastStatus(message)
+            return START_NOT_STICKY
+        }
         scanMode = intent?.getStringExtra("scan_mode") ?: "DRAFT"
         heroIds = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_ids") ?: emptyList() else emptyList()
         heroNames = if (scanMode == "DRAFT") intent?.getStringArrayListExtra("hero_names") ?: emptyList() else emptyList()
