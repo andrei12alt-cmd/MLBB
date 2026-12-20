@@ -73,6 +73,13 @@ object HudTextParser {
         Triple(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3].toInt())
     }
 
-    fun goldAmount(text: String): Int? = gold.find(text.replace(" ", ""))?.groupValues?.get(1)
-        ?.replace(",", "")?.toIntOrNull()
+    fun goldAmount(text: String): Int? {
+        val normalized = text.replace(" ", "").replace("O", "0").replace("o", "0")
+        compactGold.find(normalized)?.let { match ->
+            val amount = match.groupValues[1].toDoubleOrNull() ?: return null
+            return (amount * 1_000.0).toInt()
+        }
+        return wholeGold.find(normalized)?.groupValues?.get(1)
+            ?.replace(",", "")?.toIntOrNull()
+    }
 }
