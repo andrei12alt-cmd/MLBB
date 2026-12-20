@@ -58,8 +58,7 @@ class CaptureService : Service() {
         heroIds = intent?.getStringArrayListExtra("hero_ids") ?: emptyList()
         heroNames = intent?.getStringArrayListExtra("hero_names") ?: emptyList()
         val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
-        val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
-                   else @Suppress("DEPRECATION") (intent?.getParcelableExtra("data") as? Intent)
+        val data = readCaptureIntent(intent)
         if (resultCode != Activity.RESULT_OK || data == null) {
             stopSelf()
             return START_NOT_STICKY
@@ -96,7 +95,7 @@ class CaptureService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun processFrame(image: Image) {
+    @Suppress("DEPRECATION")\n    private fun readCaptureIntent(intent: Intent?): Intent? =\n        if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)\n        else intent?.getParcelableExtra("data")\n\n    private fun processFrame(image: Image) {
         if (!processing.compareAndSet(false, true)) {
             image.close()
             return
@@ -161,7 +160,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         releaseCapture()
-        if (::recognizer.isInitialized) recognizer.close()
+        recognizer.close()
         worker?.quitSafely()
         worker = null
         handler = null
