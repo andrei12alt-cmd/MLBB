@@ -5,10 +5,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 android {
-    namespace = "com.teahack.mlbb"
+    namespace = "com.projectmei.meihub"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.teahack.mlbb"
+        applicationId = "com.projectmei.meihub"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
