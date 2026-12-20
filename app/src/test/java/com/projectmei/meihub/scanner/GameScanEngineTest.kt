@@ -50,6 +50,13 @@ class GameScanEngineTest {
     }
 
     @Test
+    fun hudParserReadsTimerKdaAndGold() {
+        assertEquals(754, HudTextParser.timerSeconds("12:34"))
+        assertEquals(Triple(7, 2, 9), HudTextParser.kda("7 / 2 / 9"))
+        assertEquals(12_450, HudTextParser.goldAmount("12,450"))
+    }
+
+    @Test
     fun enemyTrackerKeepsMostRecentNormalizedSightings() {
         val engine = GameScanEngine()
         engine.recordEnemySighting("enemy-a", .2f, .4f, 1_000L)
