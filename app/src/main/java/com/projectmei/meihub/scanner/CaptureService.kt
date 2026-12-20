@@ -47,7 +47,7 @@ class CaptureService : Service() {
                 try {
                     val points = MinimapEnemyDetector.detect(crop)
                     val analysis = minimapTracker.update(points, android.os.SystemClock.elapsedRealtime())
-                    broadcastStatus("MINIMAP • " + analysis.visibleEnemyCount + " enemy markers • " + analysis.sightings.size + " tracked")
+                    broadcastStatus("MINIMAP • " + analysis.visibleEnemyCount + " visible now • " + analysis.sightings.size + " last-seen tracked")
                 } finally {
                     crop.recycle()
                 }
