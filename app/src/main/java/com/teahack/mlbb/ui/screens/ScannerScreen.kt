@@ -22,9 +22,12 @@ fun ScannerScreen(vm: MeiHubViewModel, onStart: () -> Unit, onStop: () -> Unit) 
     val draft by vm.draft.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SCREEN SCANNER", color = Mei.Gold, fontWeight = FontWeight.Black, letterSpacing = 3.sp, fontSize = 18.sp)
-        GoldPanel(title = "Status") {
+        GoldPanel(title = "Capture diagnostics") {
             StatLine("State", if (scan.running) "Running" else "Stopped", if (scan.running) Mei.Good else Mei.Muted)
-            StatLine("Frames read", scan.framesProcessed.toString())
+            StatLine("Frames captured", scan.framesCaptured.toString())
+            StatLine("OCR passes", scan.framesProcessed.toString())
+            StatLine("Frames skipped", scan.framesSkipped.toString())
+            StatLine("Hero catalog", if (scan.catalogReady) "Ready" else "Waiting")
             Text(scan.message, color = Mei.GoldBright, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onStart, enabled = !scan.running, modifier = Modifier.weight(1f),
@@ -55,9 +58,9 @@ fun ScannerScreen(vm: MeiHubViewModel, onStart: () -> Unit, onStop: () -> Unit) 
             }
         }
         GoldPanel(title = "How it works") {
-            Text("1. Tap Start and allow screen capture.\n2. Open Mobile Legends and go to the draft screen.\n3. MeiHub reads hero names about every 1.5 s. Names on the left half of the screen go to your team, names on the right half to the enemy.\n4. Check the board; long-press any wrong slot to clear it.",
+            Text("1. Tap Start and approve screen capture.\n2. Open Mobile Legends and enter the draft screen.\n3. MeiHub captures the visible screen and runs hero-name OCR at a throttled interval.\n4. Check detections before applying them; left/right placement is only a screen-position estimate.",
                 color = Mei.Muted, fontSize = 12.sp)
-            Text("Screen content is processed on this device with ML Kit and never stored or uploaded. Only visible hero name text is read; no game memory or files are accessed.",
+            Text("Captured frames are processed on this device. MeiHub reads only visible screen content; it does not access game memory or private game data.",
                 color = Mei.Muted, fontSize = 11.sp)
         }
     }
