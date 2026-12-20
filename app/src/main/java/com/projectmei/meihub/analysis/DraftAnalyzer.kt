@@ -6,9 +6,26 @@ data class Recommendation(val hero: Hero, val score: Int, val counters: List<Str
 data class DraftAnalysis(val advantagePercent: Int, val recommendations: List<Recommendation>, val summary: String)
 
 object DraftAnalyzer {
-    fun analyze(ally: List<Hero>, enemy: List<Hero>, pool: List<Hero>): DraftAnalysis {
+    fun analyze(ally: List<Hero>, enemy: List<Hero>, pool: List<Hero>, lane: String? = null): DraftAnalysis {
         val used = (ally + enemy).map { it.id }.toSet()
-        val available = pool.filterNot { it.id in used }
+        val availablePool = pool.filterNot { it.id in used }
+        val laneKey = lane?.lowercase()?.removeSuffix(" lane")
+        val laneFiltered = if (laneKey.isNullOrBlank()) availablePool else availablePool.filter { hero ->
+            val heroLanes = hero.tokens(hero.lanes)
+            val roleTokens = hero.tokens(hero.roles)
+            heroLanes.any { it.contains(laneKey) || laneKey.contains(it) } ||
+                (heroLanes.isEmpty() && when (laneKey) {
+                    "exp" -> roleTokens.any { it in listOf("fighter", "tank") }
+                    "gold" -> roleTokens.any { it in listOf("marksman") }
+                    "mid" -> roleTokens.any { it in listOf("mage") }
+                    "jungle" -> roleTokens.any { it in listOf("assassin", "fighter") }
+                    "roam" -> roleTokens.any { it in listOf("tank", "support") }
+                    else -> false
+                })
+        }
+        // If the catalog has no lane metadata for this lane, keep suggestions available
+        // rather than showing an empty list.
+        val available = laneFiltered.ifEmpty { availablePool }
         val scored = available.map { candidate ->
             val counterHits = enemy.filter { foe -> foe.tokens(foe.counters).contains(candidate.name.lowercase()) }
             val explicitCounter = enemy.count { foe -> candidate.tokens(candidate.counters).contains(foe.name.lowercase()) }
